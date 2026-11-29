@@ -65,3 +65,27 @@ export function currentLeadStage(tags: unknown): LeadStageTag | null {
     for (const s of LEAD_STAGE_TAGS) if (list.includes(s)) stage = s;
     return stage;
 }
+
+/**
+ * Set a lead's stage: every existing stage tag is replaced by `stage` (or by
+ * nothing for "Шинэ"), all other tags are kept in place.
+ *
+ * Stage tags used to only accumulate ("Холбогдсон" stayed when "Үзлэг" was
+ * added), which made moving a lead BACK impossible without hunting down and
+ * removing tags by hand. One stage tag at a time keeps `currentLeadStage`
+ * correct in both directions.
+ */
+export function withLeadStage(tags: unknown, stage: LeadStageTag | null): string[] {
+    const rest = toTagList(tags).filter((t) => !isLeadStageTag(t));
+    return stage ? [...rest, stage] : rest;
+}
+
+/** Common reasons offered when a lead is marked lost; free text is also allowed. */
+export const LEAD_LOST_REASONS = [
+    'Үнэ өндөр',
+    'Зээл гараагүй',
+    'Байршил таараагүй',
+    'Өөр газраас авсан',
+    'Хойшлуулсан',
+    'Холбогдохоо больсон',
+] as const;

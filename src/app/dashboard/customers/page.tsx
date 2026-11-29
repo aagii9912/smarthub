@@ -23,7 +23,9 @@ import { PageHero } from '@/components/ui/PageHero';
 import { Button } from '@/components/ui/Button';
 import { Avatar } from '@/components/ui/Avatar';
 import { cn } from '@/lib/utils';
-import { LEAD_STAGE_TAGS, LEAD_WON_TAG, LEAD_LOST_TAG } from '@/lib/dashboard/leadStages';
+import { LEAD_STAGE_TAGS, LEAD_WON_TAG, LEAD_LOST_TAG, isLeadStageTag, type LeadStageTag } from '@/lib/dashboard/leadStages';
+import { LeadPanel } from '@/components/leads/LeadPanel';
+import { useLanguage } from '@/contexts/LanguageContext';
 import { useActiveShopAgent } from '@/hooks/useActiveShopAgent';
 import { resolveArchetype } from '@/lib/dashboard/archetypes';
 
@@ -68,6 +70,9 @@ export default function CustomersPage() {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedTag, setSelectedTag] = useState<string | null>(null);
     const [segment, setSegment] = useState<'all' | 'regular' | 'vip'>('all');
+    // Лид дэлгүүрт: шатаар шүүх ('all' = бүгд, 'new' = шатны tag-гүй).
+    const [stageFilter, setStageFilter] = useState<'all' | 'new' | LeadStageTag>('all');
+    const { t } = useLanguage();
     const [sortBy, setSortBy] = useState('created_at');
     const [loading, setLoading] = useState(true);
     const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
@@ -207,7 +212,8 @@ export default function CustomersPage() {
             (c.name || '').toLowerCase().includes(searchQuery.toLowerCase()) || (c.phone || '').includes(searchQuery);
         const matchesSegment =
             segment === 'all' || (segment === 'regular' && isRegular(c)) || (segment === 'vip' && c.is_vip);
-        return matchesSearch && matchesSegment;
+        // Лид дэлгүүрт сегментийн оронд шатны шүүлтүүр үйлчилнэ (доор stageOf).
+        return matchesSearch && (isLeadShop ? true : matchesSegment);
     });
     const fmtDate = (d: string | null) => d ? new Date(d).toLocaleDateString('mn-MN') : '-';
     const fmtTime = (d: string | null) => { if (!d) return ''; const days = Math.floor((Date.now() - new Date(d).getTime()) / 86400000); if (days === 0) return 'Өнөөдөр'; if (days === 1) return 'Өчигдөр'; if (days < 7) return `${days} өдрийн өмнө`; return fmtDate(d); };
@@ -220,6 +226,14 @@ export default function CustomersPage() {
         }
         return null;
     };
+
+    // Лид дэлгүүрт шатны шүүлтүүр (stageOf дээр тодорхойлогдсоны дараа).
+    const visible =
+        isLeadShop && stageFilter !== 'all'
+            ? filtered.filter((c) => (stageOf(c.tags) ?? 'new') === stageFilter)
+            : filtered;
+    // Лид дэлгүүрт шатыг LeadPanel-аар тогтоодог тул tag цэсэнд давхар гаргахгүй.
+    const addableTags = isLeadShop ? TAGS.filter((tg) => !isLeadStageTag(tg)) : TAGS;
 
     const newThisWeek = customers.filter((c) => {
         const d = new Date(c.created_at);
@@ -271,7 +285,41 @@ export default function CustomersPage() {
                 }
             />
 
+            {/* Лид дэлгүүрт: шатаар шүүх. "Байнгын / VIP" нь захиалгад суурилдаг тул
+                лид бизнест утгагүй. */}
+            {isLeadShop && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                    {([
+                        { key: 'all' as const, label: t.leadPanel.stageFilterAll },
+                        { key: 'new' as const, label: t.leadPanel.stageNew },
+                        ...LEAD_STAGE_TAGS.map((tag) => ({ key: tag, label: tag as string })),
+                    ]).map((chip) => {
+                        const count =
+                            chip.key === 'all'
+                                ? customers.length
+                                : customers.filter((c) => (stageOf(c.tags) ?? 'new') === chip.key).length;
+                        return (
+                            <button
+                                key={chip.key}
+                                onClick={() => setStageFilter(chip.key)}
+                                aria-pressed={stageFilter === chip.key}
+                                className={cn(
+                                    'px-3 py-1.5 rounded-full text-[12px] font-medium tracking-[-0.01em] transition-all border',
+                                    stageFilter === chip.key
+                                        ? 'border-transparent bg-[color-mix(in_oklab,var(--brand-indigo)_22%,transparent)] text-foreground'
+                                        : 'border-white/[0.06] text-white/50 hover:text-white/80',
+                                )}
+                            >
+                                {chip.label}
+                                <span className="ml-1.5 tabular-nums text-white/40">{count}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            )}
+
             {/* Segment chips */}
+            {!isLeadShop && (
             <div className="flex items-center gap-1.5 bg-white/[0.03] border border-white/[0.06] rounded-full p-1 w-fit">
                 {([
                     { key: 'all', label: 'Бүгд' },
@@ -292,6 +340,7 @@ export default function CustomersPage() {
                     </button>
                 ))}
             </div>
+            )}
 
             {/* Toolbar */}
             <div className="card-outlined p-4 flex flex-wrap items-center gap-3">
@@ -330,7 +379,7 @@ export default function CustomersPage() {
 
             {/* Mobile Cards */}
             <div className="grid grid-cols-1 gap-3 md:hidden">
-                {filtered.map((c) => (
+                {visible.map((c) => (
                     <div
                         key={c.id}
                         onClick={() => fetchDetail(c.id)}
@@ -397,7 +446,7 @@ export default function CustomersPage() {
                         </tr>
                     </thead>
                     <tbody className="divide-y divide-white/[0.04]">
-                        {filtered.length === 0 ? (
+                        {visible.length === 0 ? (
                             <tr>
                                 <td colSpan={7} className="px-5 py-14 text-center">
                                     <Users className="w-10 h-10 text-white/10 mx-auto mb-3" strokeWidth={1.5} />
@@ -405,7 +454,7 @@ export default function CustomersPage() {
                                 </td>
                             </tr>
                         ) : (
-                            filtered.map((c) => (
+                            visible.map((c) => (
                                 <tr
                                     key={c.id}
                                     onClick={() => fetchDetail(c.id)}
@@ -551,7 +600,8 @@ export default function CustomersPage() {
                             </div>
                         </div>
                         <div className="p-4 sm:p-5 space-y-5">
-                            {/* Stats */}
+                            {/* Stats — захиалга / орлого нь лид бизнест мөнхөд 0. */}
+                            {!isLeadShop && (
                             <div className="grid grid-cols-3 gap-2 sm:gap-3">
                                 <div className="card-outlined p-3 sm:p-4 text-center">
                                     <p className="text-[18px] sm:text-[22px] font-bold text-foreground tabular-nums">
@@ -578,6 +628,16 @@ export default function CustomersPage() {
                                     </p>
                                 </div>
                             </div>
+                            )}
+
+                            {/* Лид: үе шат, хайж буй зүйл, асуусан зар, түүх. */}
+                            {isLeadShop && (
+                                <LeadPanel
+                                    key={selectedCustomer.id}
+                                    customerId={selectedCustomer.id}
+                                    onChanged={() => { fetchCustomers(); fetchDetail(selectedCustomer.id); }}
+                                />
+                            )}
 
                             {/* Contact */}
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
@@ -618,7 +678,7 @@ export default function CustomersPage() {
                                             VIP
                                         </span>
                                     )}
-                                    {(selectedCustomer.tags || []).map((tag) => (
+                                    {(selectedCustomer.tags || []).filter((tag) => !(isLeadShop && isLeadStageTag(tag))).map((tag) => (
                                         <span key={tag} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-white/[0.06] text-white/70">
                                             {tag}
                                             <button
@@ -644,16 +704,16 @@ export default function CustomersPage() {
                                                     onClick={() => setShowTagMenu(false)}
                                                 />
                                                 <div className="absolute left-0 mt-1 py-1 w-36 bg-[#0c0c0f] rounded-lg border border-white/[0.08] shadow-xl z-20">
-                                                    {TAGS.filter((t) => !(selectedCustomer.tags || []).includes(t)).length === 0 ? (
+                                                    {addableTags.filter((tg) => !(selectedCustomer.tags || []).includes(tg)).length === 0 ? (
                                                         <p className="px-3 py-1.5 text-[11.5px] text-white/40">Боломжит Tag байхгүй</p>
                                                     ) : (
-                                                        TAGS.filter((t) => !(selectedCustomer.tags || []).includes(t)).map((t) => (
+                                                        addableTags.filter((tg) => !(selectedCustomer.tags || []).includes(tg)).map((tg) => (
                                                             <button
-                                                                key={t}
-                                                                onClick={() => { addTag(selectedCustomer.id, t); setShowTagMenu(false); }}
+                                                                key={tg}
+                                                                onClick={() => { addTag(selectedCustomer.id, tg); setShowTagMenu(false); }}
                                                                 className="w-full px-3 py-1.5 text-left text-[12px] text-foreground hover:bg-white/[0.05] transition-colors"
                                                             >
-                                                                {t}
+                                                                {tg}
                                                             </button>
                                                         ))
                                                     )}
@@ -683,6 +743,7 @@ export default function CustomersPage() {
                             </div>
 
                             {/* Orders */}
+                            {!isLeadShop && (
                             <div>
                                 <div className="flex items-center justify-between mb-2">
                                     <label className="block text-[10.5px] font-semibold text-muted-foreground uppercase tracking-[0.08em]">
@@ -747,6 +808,7 @@ export default function CustomersPage() {
                                     </p>
                                 )}
                             </div>
+                            )}
 
                             {/* Chat History */}
                             {selectedCustomer.chat_history && selectedCustomer.chat_history.length > 0 && (
