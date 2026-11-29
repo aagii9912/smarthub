@@ -1,11 +1,19 @@
 -- ============================================================================
--- Syncly — 2026-11-29-ний хүлээгдэж буй migration-ууд (Supabase SQL Editor-т хуулж тавих)
+-- Syncly — хүлээгдэж буй migration-ууд (Supabase SQL Editor-т хуулж тавих)
+-- 2026-11-29
 -- ============================================================================
 --
--- Энэ файл нь ДООРХ 3 migration-ыг нэг дор, дарааллаар нь агуулна:
---   1. 20261129120000_lead_inquiries_foundation.sql  — асуулт бүртгэх, лидийн түүх, шаардлага
---   2. 20261129130000_chat_flows.sql                 — товчтой мессежийн урсгал
---   3. 20261129140000_customers_hub_sync.sql         — Vertmon Hub руу илгээсэн төлөв
+-- ЯАГААД ХОЁР ХЭСЭГ:
+--
+--   A. 2026-10-10 … 2026-11-11-ний 6 migration. Эдгээрийн код production-д аль хэдийн
+--      гарсан боловч ядаж нэг нь тавигдаагүй нь production-ий логоос харагдсан:
+--      `/api/cron/agent-scheduler` 5 минут тутам "Could not find the table
+--      'public.shop_agents'" гэж унаж байна (= 20261010150000 тавигдаагүй).
+--      Мөн 20261010140000 тавигдаагүй бол шинэ «Үл хөдлөх хөрөнгө» бизнесийн төрлийг
+--      сонгоход DB татгалзана. Аль нь тавигдсаныг гаднаас мэдэх боломжгүй тул
+--      бүгдийг оруулав — тавигдсан хэсгүүд алгасагдана.
+--
+--   B. 2026-11-29-ний 3 шинэ migration (асуулт бүртгэх, товчтой урсгал, Vertmon Hub).
 --
 -- ⚠️  Энэ бол migration ФАЙЛ БИШ — `supabase db push` үүнийг авахгүй. Зөвхөн гараар
 --     хуулах зориулалттай. Эх файлууд supabase/migrations/ дотор хэвээр.
@@ -13,12 +21,569 @@
 -- Хэрхэн ажиллуулах:
 --   Supabase Dashboard → SQL Editor → New query → бүгдийг хуулж тавиад → Run
 --
--- Бүх мэдэгдэл ИДЕМПОТЕНТ: хэдэн ч удаа ажиллуулж болно. Юу ч устгахгүй, байгаа
--- өгөгдөлд халдахгүй. Хамрах хүрээ: 4 шинэ хүснэгт (listing_inquiries,
--- lead_activities, chat_flows, chat_flow_events), customers-т 5 шинэ багана
--- (lead_profile, lead_value, lead_lost_reason, flow_state, hub_sync).
+-- Бүх мэдэгдэл ИДЕМПОТЕНТ: хэдэн ч удаа ажиллуулж болно. Юу ч устгахгүй.
 -- ============================================================================
 
+
+
+-- ████████████████████████  A. 2026-10-10 … 2026-11-11  ████████████████████████
+
+
+-- ╔══════════════════════════════════════════════════════════════════════════╗
+-- ║ 20261010120000_fix_reserve_stock_search_path.sql
+-- ╚══════════════════════════════════════════════════════════════════════════╝
+
+-- Fix: reserve_stock fails with 42P01 `relation "products" does not exist`
+--
+-- 20260322145100_fix_linter_warnings.sql ran
+--   ALTER FUNCTION public.reserve_stock(UUID, INT) SET search_path = '';
+-- to silence the function_search_path_mutable linter warning, but the body
+-- (20260322140000_atomic_stock_reservation.sql) referenced `products` without
+-- a schema. With an empty search_path that name no longer resolves, so every
+-- call errors out. In production this blocks every AI-created order
+-- (createOrder.ts → "Үлдэгдэл хүрэлцэхгүй байна") and every reservation
+-- adjust/release in updateOrder.ts.
+--
+-- Recreate the function with schema-qualified table names and keep
+-- `SET search_path = ''` so the linter fix still holds. Logic is unchanged,
+-- including the negative-quantity path the app uses to release a reservation.
+--
+-- CREATE OR REPLACE keeps the existing owner and grants; the GRANT below is
+-- only there so this file is self-contained. Idempotent: safe to re-run.
+
+CREATE OR REPLACE FUNCTION public.reserve_stock(p_product_id UUID, p_quantity INT)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    available_qty INT;
+BEGIN
+    -- Lock the row and check available stock atomically
+    SELECT stock - COALESCE(reserved_stock, 0)
+    INTO available_qty
+    FROM public.products
+    WHERE id = p_product_id
+    FOR UPDATE;
+
+    IF available_qty IS NULL THEN
+        RETURN FALSE; -- Product not found
+    END IF;
+
+    IF available_qty >= p_quantity THEN
+        UPDATE public.products
+        SET reserved_stock = COALESCE(reserved_stock, 0) + p_quantity
+        WHERE id = p_product_id;
+        RETURN TRUE;
+    END IF;
+
+    RETURN FALSE; -- Not enough stock
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.reserve_stock(UUID, INT) TO service_role;
+
+-- Verify after applying:
+--   SELECT proconfig FROM pg_proc WHERE oid = 'public.reserve_stock(uuid, int)'::regprocedure;
+--     → {"search_path=\"\""}
+--   SELECT public.reserve_stock('<an existing products.id>', 0);
+--     → true (reserves 0, so it changes nothing)
+
+
+-- ╔══════════════════════════════════════════════════════════════════════════╗
+-- ║ 20261010130000_customers_last_inbound_at.sql
+-- ╚══════════════════════════════════════════════════════════════════════════╝
+
+-- customers.last_inbound_at — үйлчлүүлэгч хамгийн сүүлд ӨӨРӨӨ DM/postback
+-- илгээсэн хугацаа.
+--
+-- Meta-гийн 24 цагийн мессежийн цонхыг тооцоход зориулав. `last_contact_at`
+-- нь эзний гар хариулт (chat_history.message = '') болон comment-ийн мөрөөр
+-- ч шинэчлэгддэг тул цонх тооцоход найдваргүй. Operator runtime-ийн deliver()
+-- энэ баганаар "энгийн мессеж / Utility Message / эзэнд даалгавар" сонгоно.
+--
+-- Тэмдэглэл: process-messages cron-оор batch хийгдсэн мессеж cron ажилласан
+-- цагаар бичигддэг тул энэ утга бодит цагаас хожуу байж болно. deliver() нь
+-- Meta-гийн цонхны алдааг барьж эзэнд даалгавар болгон буцдаг тул аюулгүй.
+--
+-- Idempotent: дахин ажиллуулахад аюулгүй.
+
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS last_inbound_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS idx_customers_shop_last_inbound
+  ON public.customers (shop_id, last_inbound_at);
+
+CREATE OR REPLACE FUNCTION public.update_customer_last_inbound()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_at TIMESTAMPTZ := COALESCE(NEW.created_at, now());
+BEGIN
+    IF NEW.customer_id IS NOT NULL
+       AND NEW.message IS NOT NULL
+       AND NEW.message <> ''
+       AND NEW.message NOT LIKE '[FB Comment]%'
+       AND NEW.message NOT LIKE '[IG Comment]%' THEN
+        UPDATE public.customers
+           SET last_inbound_at = GREATEST(COALESCE(last_inbound_at, v_at), v_at)
+         WHERE id = NEW.customer_id;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trigger_update_last_inbound ON public.chat_history;
+CREATE TRIGGER trigger_update_last_inbound
+    AFTER INSERT ON public.chat_history
+    FOR EACH ROW
+    EXECUTE FUNCTION public.update_customer_last_inbound();
+
+-- Backfill: одоо байгаа chat_history-оос
+UPDATE public.customers c
+   SET last_inbound_at = h.last_at
+  FROM (
+    SELECT customer_id, MAX(created_at) AS last_at
+      FROM public.chat_history
+     WHERE customer_id IS NOT NULL
+       AND message IS NOT NULL
+       AND message <> ''
+       AND message NOT LIKE '[FB Comment]%'
+       AND message NOT LIKE '[IG Comment]%'
+     GROUP BY customer_id
+  ) h
+ WHERE c.id = h.customer_id
+   AND c.last_inbound_at IS NULL;
+
+-- Verify after applying:
+--   SELECT count(*) FILTER (WHERE last_inbound_at IS NOT NULL) FROM public.customers;
+--   INSERT INTO public.chat_history (shop_id, customer_id, message, response)
+--     VALUES ('<shop>', '<customer>', 'test', NULL);  -- → last_inbound_at ≈ now()
+
+
+-- ╔══════════════════════════════════════════════════════════════════════════╗
+-- ║ 20261010131000_shop_message_templates.sql
+-- ╚══════════════════════════════════════════════════════════════════════════╝
+
+-- shop_message_templates — дэлгүүр бүрийн Meta Messenger Utility Message template.
+--
+-- Meta 2026-04-27-оос CONFIRMED_EVENT_UPDATE / POST_PURCHASE_UPDATE /
+-- ACCOUNT_UPDATE message tag-ийг хассан (error 100). 24 цагийн цонхны гадна
+-- захиалга/төлбөрийн мэдэгдэл илгээх цорын ганц зөвшөөрөгдсөн зам нь Page-ийн
+-- өөрийн UTILITY template (permission: page_utility_messaging).
+--
+-- Template-ийн текст, параметрийн нэрийг код (src/lib/operator/utilityTemplates.ts)
+-- тодорхойлно; энэ хүснэгт зөвхөн тухайн Page дээр үүсгэсэн template-ийн нэр,
+-- хэл, Meta-гийн төлөвийг хадгална. Approved мөр байхгүй бол deliver()
+-- эзэнд мэдэгдэл рүү буцна.
+--
+-- Бичих нь зөвхөн service role-оор (template үүсгэх API, webhook
+-- `message_template_status_update`). Эзэн зөвхөн уншина.
+-- Idempotent.
+
+CREATE TABLE IF NOT EXISTS public.shop_message_templates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  shop_id UUID NOT NULL REFERENCES public.shops(id) ON DELETE CASCADE,
+  purpose TEXT NOT NULL,
+  template_name TEXT NOT NULL,
+  language TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'approved', 'rejected', 'paused', 'disabled')),
+  meta_template_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (shop_id, purpose)
+);
+
+CREATE OR REPLACE FUNCTION public.set_shop_message_templates_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS shop_message_templates_updated_at_trg ON public.shop_message_templates;
+CREATE TRIGGER shop_message_templates_updated_at_trg
+  BEFORE UPDATE ON public.shop_message_templates
+  FOR EACH ROW EXECUTE FUNCTION public.set_shop_message_templates_updated_at();
+
+ALTER TABLE public.shop_message_templates ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Shop owners read own message templates" ON public.shop_message_templates;
+CREATE POLICY "Shop owners read own message templates"
+  ON public.shop_message_templates FOR SELECT
+  USING (
+    -- shops.user_id нь TEXT тул auth.uid()::text (20260617000000_salon_staff.sql-ийн хэв маяг)
+    shop_id IN (SELECT id FROM public.shops WHERE user_id = auth.uid()::text)
+    OR shop_id IN (SELECT shop_id FROM public.shop_members WHERE user_id = auth.uid() AND status = 'active')
+  );
+
+
+-- ╔══════════════════════════════════════════════════════════════════════════╗
+-- ║ 20261010140000_relax_business_type_check.sql
+-- ╚══════════════════════════════════════════════════════════════════════════╝
+
+-- shops.business_type CHECK-ийг жагсаалтаас формат шалгалт болгоно.
+--
+-- Салбарууд одоо кодын Industry Pack registry-д (src/lib/industry-packs/)
+-- тодорхойлогддог бөгөөд зөвшөөрөгдсөн утгыг API (`isBusinessType`) шалгана.
+-- Хуучин `IN (...)` жагсаалт нь шинэ pack бүрт migration шаардаж, кодтой
+-- гараар sync хийх ёстой байсан (20260430110000_ai_agent_roles.sql).
+-- Одоо DB зөвхөн утга нь pack id хэлбэртэй эсэхийг шалгана.
+--
+-- Одоо байгаа бүх 9 утга энэ хэлбэрт тохирно. Idempotent.
+
+ALTER TABLE public.shops
+  DROP CONSTRAINT IF EXISTS shops_business_type_check;
+
+ALTER TABLE public.shops
+  ADD CONSTRAINT shops_business_type_check
+    CHECK (business_type IS NULL OR business_type ~ '^[a-z][a-z0-9_]{1,39}$');
+
+
+-- ╔══════════════════════════════════════════════════════════════════════════╗
+-- ║ 20261010150000_operator_runtime.sql
+-- ╚══════════════════════════════════════════════════════════════════════════╝
+
+-- Operator runtime — идэвхтэй (proactive) агентуудын хамгийн бага суурь.
+--
+-- docs/architecture/UNIFIED_AGENT_GARDEN_ARCHITECTURE.md-ийн нэршлийг дагана:
+--   shop_agents — дэлгүүр бүрийн асаасан automation, горим, тохиргоо
+--   agent_runs  — нэг дор: ажлын дараалал + аудит лог + эзний зөвшөөрлийн inbox
+--
+-- agent_slug = '<pack>.<automation>' (жишээ: 'beauty.reminder_24h').
+-- Automation-ы логик кодод (src/lib/operator/automations/); энд зөвхөн төлөв.
+--
+-- Давхардлаас хамгаалалт:
+--   * idempotency_key UNIQUE — нэг subject-д нэг цонхонд нэг л run (ON CONFLICT DO NOTHING)
+--   * claim_agent_runs() — FOR UPDATE SKIP LOCKED; хоёр cron tick зэрэг ажилласан ч
+--     нэг run-ийг хоёр удаа авахгүй. 10 минутаас удаан 'running' байгаа (timeout-д
+--     унасан) run-ийг дахин авна.
+--
+-- Бичих нь зөвхөн service role-оор (dispatcher, dashboard API). Эзэн уншина.
+-- Idempotent.
+
+-- ── shop_agents ─────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.shop_agents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  shop_id UUID NOT NULL REFERENCES public.shops(id) ON DELETE CASCADE,
+  agent_slug TEXT NOT NULL
+    CHECK (agent_slug ~ '^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$'),
+  enabled BOOLEAN NOT NULL DEFAULT true,
+  mode TEXT NOT NULL DEFAULT 'approve'
+    CHECK (mode IN ('auto', 'approve')),
+  config JSONB NOT NULL DEFAULT '{}'::jsonb,
+  last_run_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (shop_id, agent_slug)
+);
+
+CREATE INDEX IF NOT EXISTS idx_shop_agents_enabled_last_run
+  ON public.shop_agents (last_run_at NULLS FIRST)
+  WHERE enabled;
+
+-- ── agent_runs ──────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS public.agent_runs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  shop_id UUID NOT NULL REFERENCES public.shops(id) ON DELETE CASCADE,
+  agent_slug TEXT NOT NULL,
+  trigger_kind TEXT NOT NULL
+    CHECK (trigger_kind IN ('schedule', 'event', 'manual', 'chat')),
+  status TEXT NOT NULL DEFAULT 'queued'
+    CHECK (status IN ('queued', 'running', 'awaiting_approval', 'sent', 'skipped', 'failed', 'rejected')),
+  subject_type TEXT,
+  subject_id TEXT,
+  idempotency_key TEXT NOT NULL UNIQUE,
+  payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+  result JSONB,
+  error TEXT,
+  attempts INT NOT NULL DEFAULT 0,
+  tokens_used INT NOT NULL DEFAULT 0,
+  credit_cost NUMERIC(12, 4) NOT NULL DEFAULT 0,
+  model TEXT,
+  scheduled_for TIMESTAMPTZ NOT NULL DEFAULT now(),
+  started_at TIMESTAMPTZ,
+  finished_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_runs_claimable
+  ON public.agent_runs (scheduled_for)
+  WHERE status IN ('queued', 'running');
+CREATE INDEX IF NOT EXISTS idx_agent_runs_shop_created
+  ON public.agent_runs (shop_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_shop_awaiting
+  ON public.agent_runs (shop_id)
+  WHERE status = 'awaiting_approval';
+
+-- ── updated_at ──────────────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.set_shop_agents_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  NEW.updated_at = now();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS shop_agents_updated_at_trg ON public.shop_agents;
+CREATE TRIGGER shop_agents_updated_at_trg
+  BEFORE UPDATE ON public.shop_agents
+  FOR EACH ROW EXECUTE FUNCTION public.set_shop_agents_updated_at();
+
+-- ── claim RPC ───────────────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION public.claim_agent_runs(
+  p_limit INT,
+  p_stale_after INTERVAL DEFAULT INTERVAL '10 minutes'
+)
+RETURNS SETOF public.agent_runs
+LANGUAGE sql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  UPDATE public.agent_runs r
+     SET status = 'running',
+         started_at = now(),
+         attempts = r.attempts + 1
+   WHERE r.id IN (
+     SELECT q.id
+       FROM public.agent_runs q
+      WHERE (q.status = 'queued' AND q.scheduled_for <= now())
+         OR (q.status = 'running' AND q.started_at < now() - p_stale_after)
+      ORDER BY q.scheduled_for
+      LIMIT p_limit
+      FOR UPDATE SKIP LOCKED
+   )
+  RETURNING r.*;
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_agent_runs(INT, INTERVAL) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.claim_agent_runs(INT, INTERVAL) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_agent_runs(INT, INTERVAL) TO service_role;
+
+-- ── RLS (shop team read-only) ───────────────────────────────────────
+-- shops.user_id нь TEXT тул auth.uid()::text (20260617000000_salon_staff.sql-ийн хэв маяг)
+ALTER TABLE public.shop_agents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.agent_runs ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Shop team reads own agents" ON public.shop_agents;
+CREATE POLICY "Shop team reads own agents"
+  ON public.shop_agents FOR SELECT
+  USING (
+    shop_id IN (SELECT id FROM public.shops WHERE user_id = auth.uid()::text)
+    OR shop_id IN (SELECT shop_id FROM public.shop_members WHERE user_id = auth.uid() AND status = 'active')
+  );
+
+DROP POLICY IF EXISTS "Shop team reads own agent runs" ON public.agent_runs;
+CREATE POLICY "Shop team reads own agent runs"
+  ON public.agent_runs FOR SELECT
+  USING (
+    shop_id IN (SELECT id FROM public.shops WHERE user_id = auth.uid()::text)
+    OR shop_id IN (SELECT shop_id FROM public.shop_members WHERE user_id = auth.uid() AND status = 'active')
+  );
+
+-- Verify after applying:
+--   SELECT * FROM public.claim_agent_runs(5);   -- as service_role → [] on an empty table
+--   INSERT INTO public.agent_runs (shop_id, agent_slug, trigger_kind, idempotency_key)
+--     VALUES ('<shop>', 'beauty.reminder_24h', 'schedule', 'k1');
+--   -- same key again → unique_violation (dispatcher uses ON CONFLICT DO NOTHING)
+
+
+-- ╔══════════════════════════════════════════════════════════════════════════╗
+-- ║ 20261111120000_shop_channel_events.sql
+-- ╚══════════════════════════════════════════════════════════════════════════╝
+
+-- shop_channel_events — дэлгүүрийн Facebook page / Instagram холболтын өөрчлөлтийн лог.
+--
+-- Яагаад: 2026-10-09-нд ИТО Монголиа дэлгүүрийн facebook_page_id/name/token
+-- NULL болж, AI 33 хоног хариулаагүй. Хэн, аль замаар салгасныг тогтоох
+-- ямар ч ул мөр байгаагүй (shops-д updated_at байхгүй, Vercel лог ~1 хоног).
+--
+-- Энэ migration:
+--   1. shop_channel_events — append-only лог (connected / disconnected / changed).
+--   2. shops.channel_change_context — апп UPDATE-тэй хамт "хэн, яагаад"-ыг
+--      дамжуулдаг нэг удаагийн JSONB. Trigger уншаад шууд NULL болгоно
+--      (хэзээ ч хадгалагдахгүй).
+--   3. Trigger — facebook_page_id / instagram_business_account_id өөрчлөгдөх
+--      БҮРД (API, SQL editor, ирээдүйн код — аль ч замаар) мөр бичнэ. Context
+--      дамжуулаагүй бол source = NULL, db_role нь замыг илтгэнэ
+--      (service_role = API, postgres = SQL editor).
+--   4. orphan_alerted_at / orphan_alert_count — салгагдсан page-ээс webhook
+--      ирсээр байвал эзэмшигч/admin-д 24 цагт нэг удаа, нийт 3 хүртэл
+--      мэдэгдэх throttle (src/lib/shop/channelEvents.ts).
+--
+-- Лог бичих алдаа shops UPDATE-ийг ХЭЗЭЭ Ч зогсоохгүй (EXCEPTION → WARNING).
+-- Бичих нь зөвхөн trigger + service role. Дэлгүүрийн баг зөвхөн уншина.
+-- Idempotent.
+
+CREATE TABLE IF NOT EXISTS public.shop_channel_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  shop_id UUID NOT NULL REFERENCES public.shops(id) ON DELETE CASCADE,
+  platform TEXT NOT NULL CHECK (platform IN ('facebook', 'instagram')),
+  action TEXT NOT NULL CHECK (action IN ('connected', 'disconnected', 'changed')),
+  old_account_id TEXT,
+  new_account_id TEXT,
+  old_account_name TEXT,
+  new_account_name TEXT,
+  -- 'owner_disconnect' | 'claimed_by_other_shop' | 'settings_update' | NULL (тодорхойгүй зам)
+  source TEXT,
+  actor_user_id TEXT,
+  -- claimed_by_other_shop үед page-ийг авсан дэлгүүр
+  related_shop_id UUID,
+  db_role TEXT,
+  orphan_alerted_at TIMESTAMPTZ,
+  -- Нэг салгалтад хамгийн ихдээ 3 мэдэгдэл (өдөрт 1) — санаатай салгасан
+  -- дэлгүүрийг үүрд спамдахгүй.
+  orphan_alert_count INT NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_shop_channel_events_shop
+  ON public.shop_channel_events (shop_id, created_at DESC);
+
+-- Webhook "No active shop found" үед тухайн page/IG ID-г хамгийн сүүлд
+-- эзэмшиж байсан дэлгүүрийг хайна.
+CREATE INDEX IF NOT EXISTS idx_shop_channel_events_old_account
+  ON public.shop_channel_events (old_account_id, created_at DESC)
+  WHERE old_account_id IS NOT NULL;
+
+ALTER TABLE public.shops
+  ADD COLUMN IF NOT EXISTS channel_change_context JSONB;
+
+COMMENT ON COLUMN public.shops.channel_change_context IS
+  'Write-only, one-shot: app passes {source, actor_user_id, related_shop_id} with a page/IG UPDATE; log_shop_channel_change() reads it into shop_channel_events and resets it to NULL.';
+
+CREATE OR REPLACE FUNCTION public.log_shop_channel_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  ctx JSONB := NEW.channel_change_context;
+  v_source TEXT;
+  v_actor TEXT;
+  v_related UUID;
+  v_old_fb TEXT;
+  v_new_fb TEXT;
+  v_old_ig TEXT;
+  v_new_ig TEXT;
+BEGIN
+  -- Context нь нэг удаагийнх: BEFORE UPDATE-д шууд цэвэрлэнэ.
+  IF TG_OP = 'UPDATE' THEN
+    NEW.channel_change_context := NULL;
+  END IF;
+
+  BEGIN
+    v_source := ctx->>'source';
+    v_actor := COALESCE(ctx->>'actor_user_id', auth.uid()::text);
+    BEGIN
+      v_related := NULLIF(ctx->>'related_shop_id', '')::uuid;
+    EXCEPTION WHEN invalid_text_representation THEN
+      v_related := NULL;
+    END;
+
+    IF TG_OP = 'INSERT' THEN
+      v_old_fb := NULL;
+      v_old_ig := NULL;
+    ELSE
+      v_old_fb := NULLIF(OLD.facebook_page_id, '');
+      v_old_ig := NULLIF(OLD.instagram_business_account_id, '');
+    END IF;
+    v_new_fb := NULLIF(NEW.facebook_page_id, '');
+    v_new_ig := NULLIF(NEW.instagram_business_account_id, '');
+
+    IF v_old_fb IS DISTINCT FROM v_new_fb THEN
+      INSERT INTO public.shop_channel_events (
+        shop_id, platform, action,
+        old_account_id, new_account_id, old_account_name, new_account_name,
+        source, actor_user_id, related_shop_id, db_role
+      ) VALUES (
+        NEW.id, 'facebook',
+        CASE WHEN v_old_fb IS NULL THEN 'connected'
+             WHEN v_new_fb IS NULL THEN 'disconnected'
+             ELSE 'changed' END,
+        v_old_fb, v_new_fb,
+        CASE WHEN TG_OP = 'UPDATE' THEN OLD.facebook_page_name END,
+        NEW.facebook_page_name,
+        v_source, v_actor, v_related, current_user
+      );
+    END IF;
+
+    IF v_old_ig IS DISTINCT FROM v_new_ig THEN
+      INSERT INTO public.shop_channel_events (
+        shop_id, platform, action,
+        old_account_id, new_account_id, old_account_name, new_account_name,
+        source, actor_user_id, related_shop_id, db_role
+      ) VALUES (
+        NEW.id, 'instagram',
+        CASE WHEN v_old_ig IS NULL THEN 'connected'
+             WHEN v_new_ig IS NULL THEN 'disconnected'
+             ELSE 'changed' END,
+        v_old_ig, v_new_ig,
+        CASE WHEN TG_OP = 'UPDATE' THEN OLD.instagram_username END,
+        NEW.instagram_username,
+        v_source, v_actor, v_related, current_user
+      );
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    -- Лог бичихгүй байсан ч дэлгүүрийн UPDATE-ийг хэзээ ч бүү зогсоо.
+    RAISE WARNING 'log_shop_channel_change failed for shop %: %', NEW.id, SQLERRM;
+  END;
+
+  RETURN NEW;
+END;
+$$;
+
+-- UPDATE: BEFORE (context-ийг NEW-ээс цэвэрлэхийн тулд).
+DROP TRIGGER IF EXISTS shops_channel_change_before_update ON public.shops;
+CREATE TRIGGER shops_channel_change_before_update
+  BEFORE UPDATE ON public.shops
+  FOR EACH ROW
+  WHEN (
+    OLD.facebook_page_id IS DISTINCT FROM NEW.facebook_page_id
+    OR OLD.instagram_business_account_id IS DISTINCT FROM NEW.instagram_business_account_id
+    OR NEW.channel_change_context IS NOT NULL
+  )
+  EXECUTE FUNCTION public.log_shop_channel_change();
+
+-- INSERT: AFTER (FK shop_channel_events.shop_id → shops мөр байх ёстой).
+DROP TRIGGER IF EXISTS shops_channel_change_after_insert ON public.shops;
+CREATE TRIGGER shops_channel_change_after_insert
+  AFTER INSERT ON public.shops
+  FOR EACH ROW
+  WHEN (NEW.facebook_page_id IS NOT NULL OR NEW.instagram_business_account_id IS NOT NULL)
+  EXECUTE FUNCTION public.log_shop_channel_change();
+
+-- ── RLS (shop team read-only) ───────────────────────────────────────
+-- shops.user_id нь TEXT тул auth.uid()::text (20260617000000_salon_staff.sql-ийн хэв маяг)
+ALTER TABLE public.shop_channel_events ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Shop team reads own channel events" ON public.shop_channel_events;
+CREATE POLICY "Shop team reads own channel events"
+  ON public.shop_channel_events FOR SELECT
+  USING (
+    shop_id IN (SELECT id FROM public.shops WHERE user_id = auth.uid()::text)
+    OR shop_id IN (SELECT shop_id FROM public.shop_members WHERE user_id = auth.uid() AND status = 'active')
+  );
+
+-- Verify after applying:
+--   UPDATE public.shops SET channel_change_context = '{"source":"test"}' WHERE id = '<shop>';
+--   SELECT channel_change_context FROM public.shops WHERE id = '<shop>';  -- → NULL
+--   -- page ID-г өөрчлөхөд: SELECT * FROM public.shop_channel_events WHERE shop_id = '<shop>';
+
+
+-- ████████████████████████  B. 2026-11-29 (шинэ)  ████████████████████████
 
 
 -- ╔══════════════════════════════════════════════════════════════════════════╗

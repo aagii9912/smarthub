@@ -28,13 +28,16 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    // Vertmon Hub руу амжилтгүй болсон лидийн илгээлтийг дахин оролдоно. Dispatcher-ээс
+    // ТУСДАА: dispatcher унасан ч (жишээ нь operator runtime-ийн migration тавигдаагүй
+    // үед 5 минут тутам унадаг) лид Hub руу хүрэх ёстой. Холболт тохируулаагүй бол юу ч
+    // хийхгүй; хэзээ ч throw хийхгүй.
+    const hub = await retryFailedHubSyncs();
+    if (hub.retried > 0) logger.info('agent-scheduler: Vertmon Hub retries', { ...hub });
+
     try {
         const summary = await runDispatcherTick({ budgetMs: 45_000 });
         logger.info('agent-scheduler tick', { ...summary });
-        // Vertmon Hub руу амжилтгүй болсон лидийн илгээлтийг дахин оролдоно. Холболт
-        // тохируулаагүй бол юу ч хийхгүй; хэзээ ч throw хийхгүй.
-        const hub = await retryFailedHubSyncs();
-        if (hub.retried > 0) logger.info('agent-scheduler: Vertmon Hub retries', { ...hub });
         return NextResponse.json(summary);
     } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
