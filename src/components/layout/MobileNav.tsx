@@ -36,6 +36,7 @@ import {
     Images,
     UserCog,
     X,
+    Workflow,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -71,6 +72,7 @@ const MORE_ITEMS: MoreItem[] = [
     { nameKey: 'customers', fallback: 'Харилцагч', href: '/dashboard/customers', icon: Users },
     { nameKey: 'aiSettings', fallback: 'AI Тохиргоо', href: '/dashboard/ai-settings', icon: Bot },
     { nameKey: 'automations', fallback: 'Автомат туслах', href: '/dashboard/automations', icon: Zap },
+    { nameKey: 'flows', fallback: 'Товчтой урсгал', href: '/dashboard/flows', icon: Workflow, archetypes: ['lead'] },
     { nameKey: 'commentMgmt', fallback: 'Comment', href: '/dashboard/comment-automation', icon: MessageSquareMore },
     { nameKey: 'storyLinks', fallback: 'Story холбоос', href: '/dashboard/story-product-links', icon: Images },
     { nameKey: 'cart', fallback: 'Сагс', href: '/dashboard/cart', icon: ShoppingCart },

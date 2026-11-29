@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyWebhook, sendTextMessage, sendSenderAction, sendActionsAsButtons } from '@/lib/facebook/messenger';
 import { detectIntent } from '@/lib/ai/intent-detector';
 import { recordInquiry } from '@/lib/leads/inquiryLog';
+import { beginFlowTurn, handleFlowClick, type FlowTurnContext } from '@/lib/flows/runtime';
+import { decodeFlowPayload } from '@/lib/flows/types';
 import { shouldReplyToComment } from '@/lib/ai/comment-detector';
 import { logger } from '@/lib/utils/logger';
 import { routeToAI, analyzeProductImageWithPlan, getPlanTypeFromSubscription } from '@/lib/ai/AIRouter';
@@ -562,6 +564,42 @@ export async function POST(request: NextRequest) {
                         continue;
                     }
 
+                    // ТОВЧТОЙ УРСГАЛ (ManyChat маягийн). Урсгал өөрөө хариулбал AI
+                    // дуудагдахгүй; үгүй бол AI хариулсны дараа `afterAi` урсгалыг
+                    // үргэлжлүүлнэ (товчнуудыг дахин санал болгоно). Идэвхтэй
+                    // урсгалгүй дэлгүүрт нэг хөнгөн query-ээс өөр нөлөөгүй.
+                    const flowCtx: FlowTurnContext = {
+                        shopId: shop.id,
+                        customerId: customer.id,
+                        customerName: customer.name,
+                        recipientId: senderId,
+                        accessToken,
+                        authType: igAuthType,
+                        listings: shop.products,
+                        leadMode: resolveArchetype(shop.business_type, shop.ai_agent_capabilities) === 'lead',
+                    };
+                    const flowTurn = await beginFlowTurn(flowCtx, {
+                        message: userMessage,
+                        isFirstMessage: (customer.message_count || 0) === 0,
+                    });
+                    if (flowTurn.handled) {
+                        const flowHistoryId = await saveChatHistory(shop.id, customer.id, userMessage, flowTurn.reply || '', 'FLOW');
+                        await incrementMessageCount(customer.id);
+                        await recordInquiry({
+                            shopId: shop.id,
+                            customerId: customer.id,
+                            businessType: shop.business_type,
+                            message: userMessage,
+                            response: flowTurn.reply,
+                            listings: shop.products,
+                            channel: 'dm',
+                            platform,
+                            chatHistoryId: flowHistoryId,
+                        });
+                        logger.success(`[${shop.name}] Flow handled message for ${senderId}`);
+                        continue;
+                    }
+
                     // STORY REPLY (ЗӨВХӨН Instagram): хэрэглэгч дэлгүүрийн story-д
                     // хариулсан бол (ж: "авъя") текст дангаараа ямар бараа болохыг
                     // заадаггүй. Story зургийг vision matcher-аар таниж барааг
@@ -748,6 +786,9 @@ export async function POST(request: NextRequest) {
                             shownListingNames: response.imageAction?.products.map((p) => p.name),
                         });
 
+                        // AI хариулсан — урсгал зогссон газраасаа үргэлжилнэ.
+                        await flowTurn.afterAi?.();
+
                         logger.success(`[${shop.name}] AI response sent to ${senderId}`);
 
                     } catch (aiError) {
@@ -900,8 +941,58 @@ export async function POST(request: NextRequest) {
 
                     // Route postback as a user message to AI for natural handling
                     let userMessage = '';
+                    // Урсгалын холбоогүй товч AI-д очсон бол: AI хариулсны дараа
+                    // урсгалыг үргэлжлүүлэх (товчнуудыг дахин санал болгох).
+                    let flowAfterAi: (() => Promise<void>) | undefined;
 
-                    if (payload.startsWith('SELECT_')) {
+                    const flowClick = decodeFlowPayload(payload);
+                    if (flowClick) {
+                        // Эзэн AI-г унтраасан эсвэл яриаг өөрөө авсан бол автомат
+                        // мессеж явуулахгүй (текст мессежийн замтай ижил).
+                        if (
+                            shop.is_ai_active === false ||
+                            (customer.ai_paused_until && new Date(customer.ai_paused_until) > new Date())
+                        ) {
+                            continue;
+                        }
+                        const outcome = await handleFlowClick(
+                            {
+                                shopId: shop.id,
+                                customerId: customer.id,
+                                customerName: customer.name,
+                                recipientId: senderId,
+                                accessToken,
+                                authType: igAuthType,
+                                listings: shop.products,
+                                leadMode: resolveArchetype(shop.business_type, shop.ai_agent_capabilities) === 'lead',
+                            },
+                            flowClick,
+                        );
+                        // Урсгал устгагдсан — хийх зүйлгүй.
+                        if (!outcome) continue;
+
+                        if (!outcome.aiPrompt) {
+                            if (outcome.label) {
+                                const flowHistoryId = await saveChatHistory(shop.id, customer.id, outcome.label, outcome.reply, 'FLOW');
+                                await incrementMessageCount(customer.id);
+                                await recordInquiry({
+                                    shopId: shop.id,
+                                    customerId: customer.id,
+                                    businessType: shop.business_type,
+                                    message: outcome.label,
+                                    response: outcome.reply,
+                                    listings: shop.products,
+                                    channel: 'button',
+                                    platform,
+                                    chatHistoryId: flowHistoryId,
+                                });
+                            }
+                            logger.success(`[${shop.name}] Flow button processed: ${payload}`);
+                            continue;
+                        }
+                        userMessage = outcome.aiPrompt;
+                        flowAfterAi = outcome.afterAi;
+                    } else if (payload.startsWith('SELECT_')) {
                         const productName = payload.replace('SELECT_', '');
                         userMessage = `${productName} авмаар байна`;
                     } else if (payload.startsWith('ORDER_')) {
@@ -1142,6 +1233,8 @@ export async function POST(request: NextRequest) {
                                 chatHistoryId,
                                 shownListingNames: response.imageAction?.products.map((p) => p.name),
                             });
+
+                            await flowAfterAi?.();
 
                             logger.success(`[${shop.name}] Postback processed: ${payload}`);
 

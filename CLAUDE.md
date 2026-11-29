@@ -101,6 +101,7 @@ src/
 │   │   ├── inbox/                # Chat inbox (all conversations)
 │   │   ├── ai-settings/          # AI configuration
 │   │   ├── comment-automation/   # FB/IG comment automation
+│   │   ├── flows/                # Button-message flows (canvas editor) — lead shops
 │   │   ├── complaints/           # Complaint management
 │   │   ├── reports/              # Sales reports
 │   │   ├── settings/             # Shop settings
@@ -118,6 +119,9 @@ src/
 │   ├── facebook/                 # Meta Graph API helpers (messenger.ts)
 │   ├── webhook/                  # WebhookService + RetryService
 │   ├── services/                 # Business services — CartService, OrderService, ProductService
+│   ├── industry-packs/           # One file per business_type (archetype, setup fields, prompt section)
+│   ├── leads/                    # Listing-shop lead data: inquiry topics/log, lead_profile, insights report
+│   ├── flows/                    # Button-message flows: types, engine (pure), runtime (server)
 │   ├── auth/                     # Auth helpers
 │   ├── payment/                  # Payment processing
 │   ├── invoice/                  # Invoice generation
@@ -358,3 +362,5 @@ SENTRY_AUTH_TOKEN=
 8. **CRON** — Daily midnight job at `/api/cron/process-messages`. Daily 03:00 UTC IG-Login token refresh at `/api/cron/refresh-instagram-tokens`
 9. **Two Instagram flows** — `shops.instagram_auth_type` discriminates: `'facebook_login'` (legacy, IG attached to FB Page) vs `'instagram_login'` (direct IG OAuth, no FB Page). Send fns in `src/lib/facebook/messenger.ts` accept an optional `authType` param that switches the Graph host between `graph.facebook.com` and `graph.instagram.com`. Webhook routes pass `igAuthType` derived from the shop. Default is `'facebook_login'` so existing callers and Messenger flows are unaffected
 10. **Page/IG connection log** — DB trigger `log_shop_channel_change` writes every change of `shops.facebook_page_id` / `instagram_business_account_id` to `shop_channel_events` (migration `20261111120000`). When code changes those columns, wrap the update in `withChannelContext()` from `src/lib/shop/channelEvents.ts` so the row records *who* and *why* (`source`). Webhooks for a page with no active shop call `alertIfOrphanedChannel()`, which alerts the last owner + admins (24h throttle, max 3)
+11. **Listing shops (үл хөдлөх / авто)** — `business_type` `realestate` (dedicated) and `realestate_auto` (auto + legacy) are "listing catalogs" (`isListingCatalog`). For these, every customer question is written to `listing_inquiries` by `recordInquiry()` (`src/lib/leads/inquiryLog.ts`, rule-based topics in `inquiryTopics.ts`, no LLM), and the AI stores buyer requirements in `customers.lead_profile` via the `save_lead_requirements` tool (`listingOnly`). The report is a pure function, `buildLeadInsights()` in `src/lib/leads/insights.ts`, served by `/api/dashboard/reports/lead-insights`. Lead stage still lives in `customers.tags` (`src/lib/dashboard/leadStages.ts`); stage moves are logged to `lead_activities`. Migration `20261129120000` — all writers degrade silently until it is applied
+12. **Button flows (ManyChat-style)** — `chat_flows.graph` is drawn in the canvas editor (`/dashboard/flows`, `@xyflow/react`). Decisions are in `src/lib/flows/engine.ts` (pure, unit-tested); `runtime.ts` does DB + Meta sends. The webhook calls `beginFlowTurn()` before the AI on text messages and `handleFlowClick()` for `FLOW:<flowId>:<nodeId>:<buttonId>` postbacks. Rule the owner chose: free text mid-flow is answered by the AI, then `afterAi()` re-offers the waiting buttons; an unconnected button hands its label to the AI. Migration `20261129130000`

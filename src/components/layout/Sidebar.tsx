@@ -41,6 +41,7 @@ import {
     Zap,
     UserCog,
     CalendarClock,
+    Workflow,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -85,6 +86,8 @@ const INSIGHTS: NavLink[] = [
     { nameKey: 'aiSettings', href: '/dashboard/ai-settings', icon: Bot, minRole: 'admin' },
     // Industry Pack бүрийн идэвхтэй туслах (сануулга, дагалт, тойм).
     { nameKey: 'automations', href: '/dashboard/automations', icon: Zap },
+    // Товчтой мессежийн урсгал (ManyChat маягийн) — лид бизнест.
+    { nameKey: 'flows', href: '/dashboard/flows', icon: Workflow, minRole: 'admin', archetypes: ['lead'] },
     { nameKey: 'commentMgmt', href: '/dashboard/comment-automation', icon: MessageSquareMore, minRole: 'admin' },
     { nameKey: 'storyLinks', href: '/dashboard/story-product-links', icon: Images },
     { nameKey: 'cart', href: '/dashboard/cart', icon: ShoppingCart, feature: 'cart_system', archetypes: ['commerce'] },
