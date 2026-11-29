@@ -259,6 +259,29 @@ export function LeadPanel({ customerId, onChanged }: LeadPanelProps) {
                 </Button>
             </div>
 
+            {data.hub && (
+                <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+                    <span
+                        className="h-2 w-2 rounded-full"
+                        style={{
+                            backgroundColor:
+                                data.hub.state === 'sent'
+                                    ? 'var(--status-success)'
+                                    : data.hub.state === 'failed'
+                                        ? 'var(--status-danger)'
+                                        : 'var(--gold)',
+                        }}
+                    />
+                    <span>
+                        Vertmon Hub:{' '}
+                        <span className="text-foreground">
+                            {s.hubStates[data.hub.state]}
+                            {data.hub.at ? ` · ${formatWhen(data.hub.at)}` : ''}
+                        </span>
+                    </span>
+                </div>
+            )}
+
             {data.needsMigration && (
                 <div className="flex items-start gap-2 text-[12px] text-[var(--gold)]">
                     <AlertTriangle className="h-4 w-4 shrink-0 mt-px" strokeWidth={1.75} />

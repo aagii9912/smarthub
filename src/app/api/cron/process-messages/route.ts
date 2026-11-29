@@ -7,6 +7,7 @@
  */
 
 import { recordInquiry } from '@/lib/leads/inquiryLog';
+import { syncLeadToHub } from '@/lib/integrations/vertmonHub';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { routeToAI, analyzeProductImageWithPlan, getPlanTypeFromSubscription } from '@/lib/ai/AIRouter';
@@ -430,6 +431,7 @@ async function processMessageBatch(supabase: ReturnType<typeof supabaseAdmin>, m
                 chatHistoryId,
             });
         }
+        await syncLeadToHub(shopId, customerId);
         // Analytics only — billing is via AIRouter token/credit accounting
         await incrementMessageCount(customerId);
 

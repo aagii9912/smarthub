@@ -5,6 +5,8 @@ import type { LeadProfile } from '@/lib/leads/leadProfile';
 
 export interface LeadDetail {
     needsMigration: boolean;
+    /** Vertmon Hub руу илгээсэн төлөв; холбоогүй дэлгүүрт null. */
+    hub: { state: 'sent' | 'failed' | 'pending' | 'no_phone'; at: string | null } | null;
     stage: LeadStageTag | null;
     lastContactAt: string | null;
     value: number | null;

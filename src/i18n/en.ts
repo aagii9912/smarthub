@@ -49,6 +49,12 @@ export const en: Translations = {
     actViewing: 'Viewing',
     actSystem: 'System',
     stageFilterAll: 'All stages',
+    hubStates: {
+      sent: 'sent as a lead',
+      failed: 'could not send, will retry',
+      pending: 'will be sent with the next message',
+      no_phone: 'will be sent once a phone number is captured',
+    },
   },
   // ─── Button-message flows (canvas editor) ───
   flows: {

@@ -4,6 +4,7 @@ import { detectIntent } from '@/lib/ai/intent-detector';
 import { recordInquiry } from '@/lib/leads/inquiryLog';
 import { beginFlowTurn, handleFlowClick, type FlowTurnContext } from '@/lib/flows/runtime';
 import { decodeFlowPayload } from '@/lib/flows/types';
+import { syncLeadToHub } from '@/lib/integrations/vertmonHub';
 import { shouldReplyToComment } from '@/lib/ai/comment-detector';
 import { logger } from '@/lib/utils/logger';
 import { routeToAI, analyzeProductImageWithPlan, getPlanTypeFromSubscription } from '@/lib/ai/AIRouter';
@@ -596,6 +597,7 @@ export async function POST(request: NextRequest) {
                             platform,
                             chatHistoryId: flowHistoryId,
                         });
+                        await syncLeadToHub(shop.id, customer.id);
                         logger.success(`[${shop.name}] Flow handled message for ${senderId}`);
                         continue;
                     }
@@ -788,6 +790,10 @@ export async function POST(request: NextRequest) {
 
                         // AI хариулсан — урсгал зогссон газраасаа үргэлжилнэ.
                         await flowTurn.afterAi?.();
+
+                        // Vertmon Hub-тай холбосон дэлгүүрт: утсаа үлдээсэн сонирхогчийг
+                        // Hub-ийн лид болгоно (бусад дэлгүүрт no-op).
+                        await syncLeadToHub(shop.id, customer.id);
 
                         logger.success(`[${shop.name}] AI response sent to ${senderId}`);
 
@@ -987,6 +993,7 @@ export async function POST(request: NextRequest) {
                                     chatHistoryId: flowHistoryId,
                                 });
                             }
+                            await syncLeadToHub(shop.id, customer.id);
                             logger.success(`[${shop.name}] Flow button processed: ${payload}`);
                             continue;
                         }
@@ -1235,6 +1242,7 @@ export async function POST(request: NextRequest) {
                             });
 
                             await flowAfterAi?.();
+                            await syncLeadToHub(shop.id, customer.id);
 
                             logger.success(`[${shop.name}] Postback processed: ${payload}`);
 

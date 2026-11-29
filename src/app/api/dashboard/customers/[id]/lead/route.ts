@@ -6,6 +6,7 @@ import { isMissingColumnError, isMissingRelationError } from '@/lib/utils/option
 import { currentLeadStage } from '@/lib/dashboard/leadStages';
 import { listLeadActivities } from '@/lib/leads/activities';
 import { readLeadProfile } from '@/lib/leads/leadProfile';
+import { hubConfigForShop, readHubSyncState } from '@/lib/integrations/vertmonHub';
 
 /**
  * Нэг лидийн борлуулалтын зураглал: одоогийн шат, хаалтын мэдээлэл, хайж буй
@@ -34,7 +35,7 @@ export async function GET(
         {
             const full = await supabase
                 .from('customers')
-                .select('tags, last_contact_at, lead_profile, lead_value, lead_lost_reason')
+                .select('tags, phone, last_contact_at, lead_profile, lead_value, lead_lost_reason')
                 .eq('id', id)
                 .eq('shop_id', authShop.id)
                 .maybeSingle();
@@ -42,7 +43,7 @@ export async function GET(
                 needsMigration = true;
                 const basic = await supabase
                     .from('customers')
-                    .select('tags, last_contact_at')
+                    .select('tags, phone, last_contact_at')
                     .eq('id', id)
                     .eq('shop_id', authShop.id)
                     .maybeSingle();
@@ -103,9 +104,21 @@ export async function GET(
             }
         }
 
+        // Vertmon Hub холболт: зөвхөн холбосон дэлгүүрт төлөв харуулна. hub_sync багана
+        // тусдаа migration-оор ирдэг тул тусад нь, алдааг үл тоон уншина.
+        let hub: { state: 'sent' | 'failed' | 'pending' | 'no_phone'; at: string | null } | null = null;
+        if (hubConfigForShop(authShop.id)) {
+            const { data: syncRow } = await supabase.from('customers').select('hub_sync').eq('id', id).maybeSingle();
+            const sync = readHubSyncState(syncRow?.hub_sync);
+            hub = sync
+                ? { state: sync.status === 'ok' ? 'sent' : 'failed', at: sync.at }
+                : { state: row.phone ? 'pending' : 'no_phone', at: null };
+        }
+
         const value = Number(row.lead_value);
         return NextResponse.json({
             needsMigration,
+            hub,
             stage: currentLeadStage(row.tags),
             lastContactAt: (row.last_contact_at as string | null) ?? null,
             value: Number.isFinite(value) && value > 0 ? value : null,

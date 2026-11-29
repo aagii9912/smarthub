@@ -4,6 +4,7 @@
  * Matches incoming comments against stored automation rules and executes actions
  */
 
+import { syncLeadToHub } from '@/lib/integrations/vertmonHub';
 import { supabaseAdmin } from '@/lib/supabase';
 import {
     sendTextMessage,
@@ -484,6 +485,10 @@ export async function recordCommentLead(params: {
         if (error) {
             logger.error('Failed to record comment lead', { error: error.message, commentId: params.commentId });
         }
+
+        // Сэтгэгдэлд утсаа үлдээсэн сонирхогч ("авна 99xxxxxx") мөн лид — Vertmon Hub-тай
+        // холбосон дэлгүүрт Hub руу дамжуулна (бусад дэлгүүрт no-op, хэзээ ч throw хийхгүй).
+        if (customerId) await syncLeadToHub(params.shopId, customerId);
     } catch (err) {
         logger.warn('recordCommentLead threw', {
             error: err instanceof Error ? err.message : String(err),

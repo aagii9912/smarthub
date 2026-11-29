@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { runDispatcherTick } from '@/lib/operator/dispatcher';
+import { retryFailedHubSyncs } from '@/lib/integrations/vertmonHub';
 import { logger } from '@/lib/utils/logger';
 
 export const maxDuration = 60;
@@ -30,6 +31,10 @@ export async function GET(request: NextRequest) {
     try {
         const summary = await runDispatcherTick({ budgetMs: 45_000 });
         logger.info('agent-scheduler tick', { ...summary });
+        // Vertmon Hub руу амжилтгүй болсон лидийн илгээлтийг дахин оролдоно. Холболт
+        // тохируулаагүй бол юу ч хийхгүй; хэзээ ч throw хийхгүй.
+        const hub = await retryFailedHubSyncs();
+        if (hub.retried > 0) logger.info('agent-scheduler: Vertmon Hub retries', { ...hub });
         return NextResponse.json(summary);
     } catch (error: unknown) {
         const message = error instanceof Error ? error.message : String(error);
