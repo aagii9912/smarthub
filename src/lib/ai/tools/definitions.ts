@@ -35,6 +35,7 @@ export type ToolName =
     | 'collect_contact_info'
     | 'request_human_support'
     | 'remember_preference'
+    | 'save_lead_requirements'
     | 'show_product_image'
     | 'suggest_related_products'
     | 'check_payment_status'

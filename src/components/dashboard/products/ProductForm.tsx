@@ -14,6 +14,7 @@ import {
     LISTING_ATTRIBUTE_FIELDS,
     LISTING_KIND_LABELS,
     LISTING_KINDS,
+    allowsListingKindChoice,
     defaultListingKind,
     listingKindOf,
     type AttributeField,
@@ -567,7 +568,9 @@ export default function ProductForm({ product, onSuccess, onCancel }: ProductFor
                                         AI эдгээрийг хэрэглэгчид яг байгаагаар нь хэлнэ. Мэдэхгүй талбарыг хоосон орхи.
                                     </p>
                                 </div>
-                                {/* 'both' чиглэлтэй дэлгүүрт зар бүр өөрийн төрөлтэй. */}
+                                {/* 'both' чиглэлтэй дэлгүүрт зар бүр өөрийн төрөлтэй.
+                                    Тусдаа үл хөдлөхийн багцад сонголт хэрэггүй. */}
+                                {allowsListingKindChoice(shop?.business_type) && (
                                 <div className="flex gap-1.5">
                                     {LISTING_KINDS.map((k) => (
                                         <button
@@ -596,6 +599,7 @@ export default function ProductForm({ product, onSuccess, onCancel }: ProductFor
                                         </button>
                                     ))}
                                 </div>
+                                )}
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

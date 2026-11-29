@@ -36,6 +36,13 @@ exports[`industry pack parity > AI role recommendation per type 1`] = `
     ],
     "defaultRole": "sales",
   },
+  "realestate": {
+    "defaultCapabilities": [
+      "lead_capture",
+      "information",
+    ],
+    "defaultRole": "hybrid",
+  },
   "realestate_auto": {
     "defaultCapabilities": [
       "lead_capture",
@@ -77,6 +84,7 @@ exports[`industry pack parity > business type list and order 1`] = `
   "beauty",
   "healthcare",
   "education",
+  "realestate",
   "realestate_auto",
   "other",
 ]
@@ -134,13 +142,23 @@ exports[`industry pack parity > business type meta (icon by name) 1`] = `
     "productNoun": "Бараа",
     "productNounSingular": "Бараа",
   },
+  "realestate": {
+    "accentClass": "bg-emerald-100 text-emerald-600",
+    "aiTemplate": "general",
+    "description": "Орон сууц, хаус, оффис, газар борлуулах / түрээслэх",
+    "hasOperations": true,
+    "icon": "House",
+    "label": "Үл хөдлөх хөрөнгө",
+    "productNoun": "Зар",
+    "productNounSingular": "Зар",
+  },
   "realestate_auto": {
     "accentClass": "bg-amber-100 text-amber-600",
     "aiTemplate": "general",
-    "description": "Үл хөдлөх хөрөнгө, автомашин зарах бизнес",
+    "description": "Автомашин, эсвэл авто + үл хөдлөхийг хамт зардаг бизнес",
     "hasOperations": true,
     "icon": "Building2",
-    "label": "Үл хөдлөх / Авто",
+    "label": "Авто / Холимог зар",
     "productNoun": "Зар",
     "productNounSingular": "Зар",
   },
@@ -189,6 +207,7 @@ exports[`industry pack parity > catalog rendering (stock vs listing) per type 1`
   🚚 Хүргэлт: Үнэгүй",
   "other": "- [БАРАА] Тест зүйл: 150,000₮ (Дууссан)
   🚚 Хүргэлт: Үнэгүй",
+  "realestate": "- [ЗАР] Тест зүйл: 150,000₮",
   "realestate_auto": "- [ЗАР] Тест зүйл: 150,000₮",
   "restaurant": "- [БАРАА] Тест зүйл: 150,000₮ (Дууссан)
   🚚 Хүргэлт: Үнэгүй",
@@ -250,6 +269,16 @@ exports[`industry pack parity > dashboard archetype, blocks and noun per type 1`
     },
     "noun": "Бараа",
     "resolved": "commerce",
+  },
+  "realestate": {
+    "archetype": "lead",
+    "blocks": {
+      "booking": false,
+      "commerce": false,
+      "lead": true,
+    },
+    "noun": "Зар",
+    "resolved": "lead",
   },
   "realestate_auto": {
     "archetype": "lead",
@@ -425,6 +454,45 @@ exports[`industry pack parity > operations (setup wizard) config 1`] = `
     "title": "Эрүүл мэндийн байгууллагын тохиргоо",
   },
   "other": null,
+  "realestate": {
+    "fields": [
+      {
+        "key": "company_type",
+        "label": "Компанийн төрөл",
+        "options": [
+          {
+            "label": "Борлуулалтын компани",
+            "value": "sales_company",
+          },
+          {
+            "label": "Барилгын компани",
+            "value": "developer",
+          },
+          {
+            "label": "Зуучлалын агентлаг",
+            "value": "agency",
+          },
+        ],
+        "type": "radio",
+      },
+      {
+        "key": "agent_count",
+        "label": "Борлуулалтын менежерийн тоо",
+        "max": 500,
+        "min": 0,
+        "placeholder": "5",
+        "type": "number",
+      },
+      {
+        "key": "service_areas",
+        "label": "Үйл ажиллагааны бүс",
+        "placeholder": "ХУД, БЗД, Яармаг...",
+        "type": "text",
+      },
+    ],
+    "subtitle": "Борлуулалтын мэдээлэл (заавал биш)",
+    "title": "Үл хөдлөхийн тохиргоо",
+  },
   "realestate_auto": {
     "fields": [
       {
@@ -626,6 +694,22 @@ exports[`industry pack parity > prompt business section per type 1`] = `
 • ⚠️ ЗААВАЛ ХЭЛЭХ МЭДЭГДЭЛ: Онош тавихгүй
 ",
   "other": "",
+  "realestate": "
+=== ҮЛ ХӨДЛӨХИЙН БОРЛУУЛАЛТЫН МЭДЭЭЛЭЛ ===
+Доорх мэдээллийг л хариулахдаа ашигла. Хэрэглэгч холбогдох асуулт асуувал зохиохгүй яг утгыг хэл.
+• Компанийн төрөл: Борлуулалтын компани
+• Борлуулалтын менежер: 3
+• Үйл ажиллагааны бүс: УБ, Дархан
+• Борлуулж буй төсөл / хотхон: Ривер Гарден, Хүннү 2222
+• Үйлчилгээ: Зарах, Түрээслэх
+• Төлбөрийн нөхцөл: Урьдчилгаа 30%
+• Зээл / ипотекийн түнш банк: Хаан банк
+• Бартер (байр, машин) авч үзнэ — нөхцөлийг менежер шийднэ
+• Үзлэг / загварын байр: Загварын байр өдөр бүр
+• Сонирхогчоос заавал асуух асуултууд:
+  - Төсөв хэд вэ?
+  - Хэзээ авах вэ?
+",
   "realestate_auto": "
 === ҮЛ ХӨДЛӨХ / АВТО МЭДЭЭЛЭЛ ===
 Доорх мэдээллийг л хариулахдаа ашигла. Хэрэглэгч холбогдох асуулт асуувал зохиохгүй яг утгыг хэл.

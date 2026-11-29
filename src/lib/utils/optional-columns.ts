@@ -38,6 +38,22 @@ export function isMissingColumnError(error: DbError | null | undefined): boolean
 }
 
 /**
+ * Does this error mean "that table does not exist (yet)"? Same deploy-lag story
+ * as a missing column, one level up: a feature whose table lands in a migration
+ * applied after the code ships must degrade instead of 500-ing.
+ */
+export function isMissingRelationError(error: DbError | null | undefined): boolean {
+    if (!error) return false;
+    const msg = error.message || '';
+    return (
+        error.code === '42P01' ||
+        error.code === 'PGRST205' ||
+        /relation .+ does not exist/i.test(msg) ||
+        /could not find the table/i.test(msg)
+    );
+}
+
+/**
  * Pull the offending column name out of the error. Covers both the PostgREST
  * schema-cache wording and the raw Postgres one:
  *   "Could not find the 'attributes' column of 'products' in the schema cache"

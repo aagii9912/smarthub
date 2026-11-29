@@ -34,8 +34,8 @@ describe('industry pack registry', () => {
         expect(getPack('constructor')).toBeNull();
     });
 
-    it('only realestate_auto is a listing catalog today', () => {
-        expect(PACK_IDS.filter(isListingCatalog)).toEqual(['realestate_auto']);
+    it('only the real-estate packs are listing catalogs', () => {
+        expect(PACK_IDS.filter(isListingCatalog)).toEqual(['realestate', 'realestate_auto']);
         expect(isListingCatalog(undefined)).toBe(false);
     });
 });

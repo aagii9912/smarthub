@@ -1,16 +1,25 @@
 /**
  * Customer Tool Handlers
- * Handles: collect_contact_info, request_human_support, remember_preference
+ * Handles: collect_contact_info, request_human_support, remember_preference,
+ *          save_lead_requirements
  */
 
 import { supabaseAdmin } from '@/lib/supabase';
 import { logger } from '@/lib/utils/logger';
 import { sendPushNotification } from '@/lib/notifications';
 import { saveCustomerPreference } from '../memory';
+import { isMissingColumnError } from '@/lib/utils/optional-columns';
+import {
+    isEmptyLeadProfile,
+    mergeLeadProfile,
+    normalizeLeadRequirements,
+    summariseLeadProfile,
+} from '@/lib/leads/leadProfile';
 import type {
     CollectContactArgs,
     RequestHumanSupportArgs,
     RememberPreferenceArgs,
+    SaveLeadRequirementsArgs,
 } from '../definitions';
 import type { ToolExecutionResult, ToolExecutionContext } from '../../services/ToolExecutor';
 
@@ -266,5 +275,100 @@ export async function executeRememberPreference(
         success: true,
         message: `Санах ойд хадгаллаа: ${key} = ${value}`,
         data: { key, value }
+    };
+}
+
+/** Key under which the requirement summary is mirrored into `ai_memory`. */
+export const LEAD_REQUIREMENTS_MEMORY_KEY = 'lead_requirements';
+
+/**
+ * Persist what a prospect is looking for as a structured `lead_profile`.
+ *
+ * Two writes in one update:
+ *   • `lead_profile` — the structured record the reports aggregate
+ *     (demand by district × rooms × budget).
+ *   • `ai_memory.lead_requirements` — a one-line summary, because `ai_memory` is
+ *     what gets fed back into the prompt; without it the agent would re-ask the
+ *     budget on the next message.
+ *
+ * `lead_profile` arrives in a migration that deploys separately from this code,
+ * so a missing column degrades to memory-only instead of failing the tool.
+ */
+export async function executeSaveLeadRequirements(
+    args: SaveLeadRequirementsArgs,
+    context: ToolExecutionContext
+): Promise<ToolExecutionResult> {
+    if (!context.customerId) {
+        return { success: false, error: 'No customer context' };
+    }
+
+    const update = normalizeLeadRequirements(args);
+    if (isEmptyLeadProfile(update)) {
+        return { success: true, message: 'Хадгалах шаардлага алга. Хэрэглэгч тодорхой шаардлага хэлэхэд дахин дууд.' };
+    }
+
+    const supabase = supabaseAdmin();
+
+    // Try with lead_profile; fall back to the columns that always exist.
+    let hasProfileColumn = true;
+    let current: { ai_memory?: unknown; lead_profile?: unknown; phone?: string | null } | null = null;
+    {
+        const full = await supabase
+            .from('customers')
+            .select('ai_memory, lead_profile, phone')
+            .eq('id', context.customerId)
+            .eq('shop_id', context.shopId)
+            .maybeSingle();
+        if (full.error && isMissingColumnError(full.error)) {
+            hasProfileColumn = false;
+            const basic = await supabase
+                .from('customers')
+                .select('ai_memory, phone')
+                .eq('id', context.customerId)
+                .eq('shop_id', context.shopId)
+                .maybeSingle();
+            if (basic.error) return { success: false, error: basic.error.message };
+            current = basic.data;
+        } else if (full.error) {
+            return { success: false, error: full.error.message };
+        } else {
+            current = full.data;
+        }
+    }
+
+    if (!current) return { success: false, error: 'Хэрэглэгчийн мэдээлэл олдсонгүй' };
+
+    const profile = mergeLeadProfile(current.lead_profile, update);
+    const summary = summariseLeadProfile(profile);
+    const memory =
+        current.ai_memory && typeof current.ai_memory === 'object' && !Array.isArray(current.ai_memory)
+            ? (current.ai_memory as Record<string, unknown>)
+            : {};
+    const payload: Record<string, unknown> = {
+        ai_memory: { ...memory, [LEAD_REQUIREMENTS_MEMORY_KEY]: summary, last_updated: profile.updated_at },
+    };
+    if (hasProfileColumn) payload.lead_profile = profile;
+
+    const { error } = await supabase
+        .from('customers')
+        .update(payload)
+        .eq('id', context.customerId)
+        .eq('shop_id', context.shopId);
+
+    if (error) {
+        logger.error('Lead requirements save error:', { error });
+        return { success: false, error: error.message };
+    }
+
+    logger.info('Lead requirements saved', { customerId: context.customerId, fields: Object.keys(update) });
+
+    const nextStep = current.phone
+        ? 'Жагсаалтаас энэ шаардлагад тохирох зар байвал санал болго; байхгүй бол менежер тохирохыг хайж өгнө гэж хэл.'
+        : 'Жагсаалтаас тохирох зар байвал санал болго, дараа нь утсыг нь асууж collect_contact_info дууд.';
+
+    return {
+        success: true,
+        message: `Шаардлага хадгалагдлаа: ${summary}. ${nextStep} Хадгалсан гэдгээ хэрэглэгчид тусад нь бүү мэдэгд.`,
+        data: { ...update },
     };
 }

@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import {
+    Home,
     Store,
     UtensilsCrossed,
     Calendar,
@@ -38,6 +39,7 @@ const BUSINESS_TYPE_ICONS = {
     beauty: Sparkles,
     healthcare: HeartPulse,
     education: GraduationCap,
+    realestate: Home,
     realestate_auto: Building2,
     other: MoreHorizontal,
 } as const;

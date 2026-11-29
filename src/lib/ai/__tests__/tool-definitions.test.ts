@@ -27,9 +27,11 @@ describe('AI Tool Definitions', () => {
         });
 
         it('has correct count of tools', () => {
-            // 5 order + 5 cart + 3 customer + 4 product + 3 appointment = 20
+            // 5 order + 5 cart + 4 customer + 4 product + 3 appointment = 21
             // (cart: add_to_cart, view_cart, remove_from_cart, checkout, send_checkout_link)
-            expect(AI_TOOLS.length).toBe(20);
+            // (customer: collect_contact_info, request_human_support,
+            //  remember_preference, save_lead_requirements)
+            expect(AI_TOOLS.length).toBe(21);
         });
 
         it('all tools have name and description', () => {

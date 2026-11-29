@@ -14,6 +14,7 @@ import { ecommercePack } from './builtin/ecommerce';
 import { beautyPack } from './builtin/beauty';
 import { healthcarePack } from './builtin/healthcare';
 import { educationPack } from './builtin/education';
+import { realestatePack } from './builtin/realestate';
 import { realestateAutoPack } from './builtin/realestate_auto';
 import { otherPack } from './builtin/other';
 
@@ -25,6 +26,7 @@ export const INDUSTRY_PACKS = {
     beauty: beautyPack,
     healthcare: healthcarePack,
     education: educationPack,
+    realestate: realestatePack,
     realestate_auto: realestateAutoPack,
     other: otherPack,
 } satisfies Record<string, IndustryPack>;

@@ -6,6 +6,7 @@
  * one AI response.
  */
 
+import { recordInquiry } from '@/lib/leads/inquiryLog';
 import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { routeToAI, analyzeProductImageWithPlan, getPlanTypeFromSubscription } from '@/lib/ai/AIRouter';
@@ -415,7 +416,20 @@ async function processMessageBatch(supabase: ReturnType<typeof supabaseAdmin>, m
             ? `[${imageUrls.length} зураг] ${combinedText}`.trim()
             : combinedText;
 
-        await saveChatHistory(shopId, customerId, userMessageSummary, finalResponse, 'BATCHED');
+        const chatHistoryId = await saveChatHistory(shopId, customerId, userMessageSummary, finalResponse, 'BATCHED');
+        // Зарын бизнест асуултыг сэдэв, зараар нь бүртгэнэ (бусдад no-op).
+        if (combinedText) {
+            await recordInquiry({
+                shopId,
+                customerId,
+                businessType: (shopData as { business_type?: string | null }).business_type,
+                message: combinedText,
+                response: finalResponse,
+                listings: mappedProducts,
+                channel: 'dm',
+                chatHistoryId,
+            });
+        }
         // Analytics only — billing is via AIRouter token/credit accounting
         await incrementMessageCount(customerId);
 

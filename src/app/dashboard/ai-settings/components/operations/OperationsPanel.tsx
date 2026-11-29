@@ -11,6 +11,7 @@ import { EcommercePanel } from './EcommercePanel';
 import { BeautyPanel } from './BeautyPanel';
 import { HealthcarePanel } from './HealthcarePanel';
 import { EducationPanel } from './EducationPanel';
+import { RealestatePanel } from './RealestatePanel';
 import { RealestateAutoPanel } from './RealestateAutoPanel';
 import type { Setup, SetField } from './utils';
 
@@ -34,6 +35,7 @@ const PANELS: Record<BusinessType, PanelComponent | null> = {
     beauty: BeautyPanel,
     healthcare: HealthcarePanel,
     education: EducationPanel,
+    realestate: RealestatePanel,
     realestate_auto: RealestateAutoPanel,
     other: null,
 };

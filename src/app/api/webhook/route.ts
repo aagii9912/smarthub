@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyWebhook, sendTextMessage, sendSenderAction, sendActionsAsButtons } from '@/lib/facebook/messenger';
 import { detectIntent } from '@/lib/ai/intent-detector';
+import { recordInquiry } from '@/lib/leads/inquiryLog';
 import { shouldReplyToComment } from '@/lib/ai/comment-detector';
 import { logger } from '@/lib/utils/logger';
 import { routeToAI, analyzeProductImageWithPlan, getPlanTypeFromSubscription } from '@/lib/ai/AIRouter';
@@ -729,8 +730,23 @@ export async function POST(request: NextRequest) {
                         const savedUserMessage = storyContextNote
                             ? `[Story-д хариулсан] ${userMessage}`
                             : userMessage;
-                        await saveChatHistory(shop.id, customer.id, savedUserMessage, aiText, intent.intent);
+                        const chatHistoryId = await saveChatHistory(shop.id, customer.id, savedUserMessage, aiText, intent.intent);
                         await incrementMessageCount(customer.id);
+
+                        // Зарын бизнест асуултыг сэдэв, зараар нь бүртгэнэ
+                        // (тайлангийн "Юу асуусан бэ"). Бусад бизнест no-op.
+                        await recordInquiry({
+                            shopId: shop.id,
+                            customerId: customer.id,
+                            businessType: shop.business_type,
+                            message: userMessage,
+                            response: aiText,
+                            listings: shop.products,
+                            channel: 'dm',
+                            platform,
+                            chatHistoryId,
+                            shownListingNames: response.imageAction?.products.map((p) => p.name),
+                        });
 
                         logger.success(`[${shop.name}] AI response sent to ${senderId}`);
 
@@ -1111,8 +1127,21 @@ export async function POST(request: NextRequest) {
                                 });
                             }
 
-                            await saveChatHistory(shop.id, customer.id, userMessage, aiText, 'POSTBACK');
+                            const chatHistoryId = await saveChatHistory(shop.id, customer.id, userMessage, aiText, 'POSTBACK');
                             await incrementMessageCount(customer.id);
+
+                            await recordInquiry({
+                                shopId: shop.id,
+                                customerId: customer.id,
+                                businessType: shop.business_type,
+                                message: userMessage,
+                                response: aiText,
+                                listings: shop.products,
+                                channel: 'button',
+                                platform,
+                                chatHistoryId,
+                                shownListingNames: response.imageAction?.products.map((p) => p.name),
+                            });
 
                             logger.success(`[${shop.name}] Postback processed: ${payload}`);
 

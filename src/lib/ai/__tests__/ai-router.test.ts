@@ -185,11 +185,12 @@ describe('AIRouter', () => {
             // Non-transactional tools a lead agent cannot work without.
             expect(tools).toContain('request_human_support');
             expect(tools).toContain('remember_preference');
+            expect(tools).toContain('save_lead_requirements');
             // The paid line stays at the transactional set.
             expect(tools).not.toContain('add_to_cart');
             expect(tools).not.toContain('checkout');
             expect(tools).not.toContain('create_order');
-            expect(tools.length).toBe(5);
+            expect(tools.length).toBe(6);
         });
 
         it('should return correct tools for starter', () => {

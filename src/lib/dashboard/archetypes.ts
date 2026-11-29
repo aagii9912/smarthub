@@ -10,7 +10,7 @@
  * Three archetypes cover all 9 business types:
  *   - commerce → retail, ecommerce, other, restaurant   (orders / revenue)
  *   - booking  → service, beauty, healthcare             (appointments)
- *   - lead     → education, realestate_auto              (lead pipeline)
+ *   - lead     → education, realestate, realestate_auto  (lead pipeline)
  *
  * `business_type` then also supplies the catalog noun
  * (Бараа / Үйлчилгээ / Зар / Сургалт / Меню).

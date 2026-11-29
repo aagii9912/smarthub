@@ -28,6 +28,7 @@ export const PACK_AUTOMATIONS: Record<BusinessType, AutomationDef[]> = {
     service: BOOKING,
     beauty: BOOKING,
     healthcare: BOOKING,
+    realestate: LEAD,
     realestate_auto: LEAD,
     education: LEAD,
 };

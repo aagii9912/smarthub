@@ -27,6 +27,7 @@ const TOOL_LABELS_MN: Record<string, { label: string; description: string }> = {
     collect_contact_info: { label: 'Утас, хаяг авах', description: 'Захиалга / цаг өгөхийн өмнө холбоо барих мэдээлэл цуглуулна' },
     request_human_support: { label: 'Хүн рүү шилжүүлэх', description: 'Хэрэглэгч хүсэлтэй бол ажилтан рүү шилжүүлнэ' },
     remember_preference: { label: 'Сонголт санах', description: 'Хэмжээ, өнгө, төсөв зэрэг хэрэглэгчийн сонголтыг хадгална' },
+    save_lead_requirements: { label: 'Шаардлага бүртгэх', description: 'Сонирхогчийн хайж буй өрөө, байршил, төсөв, төлбөрийн хэлбэрийг тайланд орохоор бүтэцтэй хадгална' },
 };
 
 interface Step4Props {

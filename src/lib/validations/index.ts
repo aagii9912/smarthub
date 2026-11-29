@@ -41,7 +41,8 @@ export const productTypeSchema = z.enum(['physical', 'service', 'appointment']);
 export const deliveryTypeSchema = z.enum(['included', 'paid', 'pickup_only']);
 
 /**
- * Structured listing attributes for `business_type = 'realestate_auto'`.
+ * Structured listing attributes for `business_type = 'realestate'` /
+ * `'realestate_auto'`.
  *
  * Discriminated on `kind` so a property can never be saved with car fields and
  * vice versa — `.strict()` rejects the cross-contamination outright instead of
@@ -54,6 +55,10 @@ export const deliveryTypeSchema = z.enum(['included', 'paid', 'pickup_only']);
 const realestateAttributesSchema = z
     .object({
         kind: z.literal('realestate'),
+        deal_type: z.string().max(40).optional().nullable(),
+        property_type: z.string().max(60).optional().nullable(),
+        project: z.string().max(120).optional().nullable(),
+        block: z.string().max(60).optional().nullable(),
         rooms: z.number().int().min(0).max(30).optional().nullable(),
         area_m2: z.number().min(0).max(100000).optional().nullable(),
         district: z.string().max(80).optional().nullable(),
@@ -63,6 +68,10 @@ const realestateAttributesSchema = z
         built_year: z.number().int().min(1900).max(2100).optional().nullable(),
         is_furnished: z.boolean().optional().nullable(),
         mortgage_available: z.boolean().optional().nullable(),
+        price_per_m2: z.number().int().min(0).max(1000000000).optional().nullable(),
+        down_payment_pct: z.number().int().min(0).max(100).optional().nullable(),
+        handover: z.string().max(80).optional().nullable(),
+        build_status: z.string().max(40).optional().nullable(),
     })
     .strict();
 

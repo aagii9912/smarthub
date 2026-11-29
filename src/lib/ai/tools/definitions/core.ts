@@ -26,6 +26,12 @@ export interface ToolDefinition {
      * of these. Tools without `capabilities` are treated as universal.
      */
     capabilities?: ToolCapability[];
+    /**
+     * Only exposed to shops whose catalog is a listing catalog (үл хөдлөх,
+     * авто). A сургалт shop shares the lead_capture role but has no use for a
+     * "rooms / district / mortgage" tool.
+     */
+    listingOnly?: boolean;
 }
 
 /**

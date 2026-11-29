@@ -129,6 +129,7 @@ function formatKeyName(key: string): string {
         budget: 'Төсөв',
         interests: 'Сонирхол',
         preferred_brands: 'Дуртай брэнд',
+        lead_requirements: 'Хайж буй зүйл',
     };
 
     return keyMap[key] || key;

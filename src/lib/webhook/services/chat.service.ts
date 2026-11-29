@@ -31,20 +31,31 @@ export async function getChatHistory(shopId: string, customerId: string): Promis
     return history;
 }
 
+/**
+ * Returns the new row's id (null if the insert failed) so callers can link
+ * derived records to it — `listing_inquiries.chat_history_id` is what keeps the
+ * inquiry backfill from double-counting messages that were captured live.
+ */
 export async function saveChatHistory(
     shopId: string,
     customerId: string | undefined,
     message: string,
     response: string,
     intent: string
-): Promise<void> {
+): Promise<string | null> {
     const supabase = supabaseAdmin();
 
-    await supabase.from('chat_history').insert({
-        shop_id: shopId,
-        customer_id: customerId,
-        message,
-        response,
-        intent
-    });
+    const { data } = await supabase
+        .from('chat_history')
+        .insert({
+            shop_id: shopId,
+            customer_id: customerId,
+            message,
+            response,
+            intent
+        })
+        .select('id')
+        .single();
+
+    return (data?.id as string | undefined) ?? null;
 }

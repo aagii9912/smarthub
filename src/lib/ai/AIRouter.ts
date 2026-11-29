@@ -32,6 +32,7 @@ import {
 } from './anthropicClient';
 import { persistTokenUsage } from './tokenUsage';
 import { getAllowedToolsForRole } from './agents/registry';
+import { isListingCatalog } from '@/lib/industry-packs/registry';
 import type { AgentRole, AgentCapability } from './agents/types';
 import {
     PlanType,
@@ -148,8 +149,11 @@ export function getToolsForAgent(args: {
     capabilities: AgentCapability[];
     planOverride?: ToolName[] | null;
     userOverride?: ToolName[] | null;
+    /** `shops.business_type` — gates `listingOnly` tools. */
+    businessType?: string | null;
 }) {
-    const { plan, role, capabilities, planOverride, userOverride } = args;
+    const { plan, role, capabilities, planOverride, userOverride, businessType } = args;
+    const listingShop = isListingCatalog(businessType);
 
     const planAllowed = new Set(getEnabledToolsForPlan(plan, planOverride));
     const roleAllowed = new Set(getAllowedToolsForRole(role, capabilities));
@@ -157,6 +161,7 @@ export function getToolsForAgent(args: {
     let intersection = TOOL_DEFINITIONS.filter((tool) => {
         if (!planAllowed.has(tool.name as ToolName)) return false;
         if (!roleAllowed.has(tool.name as ToolName)) return false;
+        if (tool.listingOnly && !listingShop) return false;
         // If the tool itself declares capabilities, require overlap with
         // the active set (or the tool's whitelist for non-hybrid roles).
         if (tool.capabilities && tool.capabilities.length > 0) {
@@ -427,6 +432,7 @@ export async function routeToAI(
                   role: agentRole,
                   capabilities: agentCapabilities,
                   planOverride: enabledToolsOverride,
+                  businessType: context.businessType,
               })
             : undefined;
 

@@ -49,3 +49,19 @@ export function isClosedLead(tags: unknown): boolean {
     const list = toTagList(tags);
     return list.includes(LEAD_WON_TAG) || list.includes(LEAD_LOST_TAG);
 }
+
+export function isLeadStageTag(tag: unknown): tag is LeadStageTag {
+    return typeof tag === 'string' && (LEAD_STAGE_TAGS as readonly string[]).includes(tag);
+}
+
+/**
+ * The lead's current stage: the most advanced stage tag present (a lead can
+ * carry several — "Холбогдсон" is not removed when "Үзлэг" is added). `null`
+ * means no stage tag yet, which every surface renders as "Шинэ".
+ */
+export function currentLeadStage(tags: unknown): LeadStageTag | null {
+    const list = toTagList(tags);
+    let stage: LeadStageTag | null = null;
+    for (const s of LEAD_STAGE_TAGS) if (list.includes(s)) stage = s;
+    return stage;
+}

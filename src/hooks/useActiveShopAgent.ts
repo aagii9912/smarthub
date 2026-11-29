@@ -9,7 +9,8 @@ interface ActiveShopAgent {
     capabilities: AgentCapability[];
     businessType: BusinessType | null;
     /**
-     * `business_setup_data.category` for a realestate_auto shop:
+     * `business_setup_data.category` for a realestate_auto shop (a dedicated
+     * `realestate` shop is always 'realestate'):
      * 'realestate' | 'auto' | 'both'. Decides which attribute field set a NEW
      * listing defaults to. Null for every other business type.
      */
@@ -29,7 +30,9 @@ const DEFAULT: ActiveShopAgent = {
     loading: true,
 };
 
-function readListingCategory(setup: unknown): ActiveShopAgent['listingCategory'] {
+function readListingCategory(setup: unknown, businessType: unknown): ActiveShopAgent['listingCategory'] {
+    // Тусдаа `realestate` багцад чиглэл асуудаггүй — үргэлж үл хөдлөх.
+    if (businessType === 'realestate') return 'realestate';
     if (!setup || typeof setup !== 'object' || Array.isArray(setup)) return null;
     const c = (setup as Record<string, unknown>).category;
     return c === 'realestate' || c === 'auto' || c === 'both' ? c : null;
@@ -64,7 +67,7 @@ export function useActiveShopAgent(): ActiveShopAgent {
                         (s.ai_agent_capabilities as AgentCapability[]) ||
                         ['sales'],
                     businessType: (s.business_type as BusinessType) || null,
-                    listingCategory: readListingCategory(s.business_setup_data),
+                    listingCategory: readListingCategory(s.business_setup_data, s.business_type),
                     name: (s.ai_agent_name as string) || null,
                     isActive: s.is_ai_active !== false,
                     loading: false,

@@ -1,5 +1,6 @@
 /**
- * Structured attributes for listing catalogs (`business_type = 'realestate_auto'`).
+ * Structured attributes for listing catalogs (`business_type = 'realestate'` /
+ * `'realestate_auto'`).
  *
  * WHY THIS EXISTS: a үл хөдлөх / авто зар is defined by facts a shopper filters
  * on — өрөө, талбай, дүүрэг, давхар / марк, он, гүйлт. Before this, the only
@@ -20,6 +21,14 @@ export type ListingKind = 'realestate' | 'auto';
 
 export interface RealestateAttributes {
     kind: 'realestate';
+    /** Зарах / түрээслүүлэх */
+    deal_type?: string;
+    /** Орон сууц, хаус, оффис, газар ... */
+    property_type?: string;
+    /** Төсөл / хотхоны нэр — тайлан төслөөр задрах түлхүүр */
+    project?: string;
+    /** Блок / корпус */
+    block?: string;
     /** Өрөөний тоо */
     rooms?: number;
     /** Ашигтай талбай, м² */
@@ -38,6 +47,14 @@ export interface RealestateAttributes {
     is_furnished?: boolean;
     /** Ипотек / банкны зээлд тохирох эсэх */
     mortgage_available?: boolean;
+    /** м² тутмын үнэ, ₮ */
+    price_per_m2?: number;
+    /** Урьдчилгаа, % */
+    down_payment_pct?: number;
+    /** Ашиглалтад орох хугацаа ("2027 оны 2-р улирал") — баригдаж буй төсөлд */
+    handover?: string;
+    /** Барилгын төлөв */
+    build_status?: string;
 }
 
 export interface AutoAttributes {
@@ -92,6 +109,15 @@ export const LISTING_KIND_LABELS: Record<ListingKind, string> = {
 
 export const LISTING_ATTRIBUTE_FIELDS: Record<ListingKind, AttributeField[]> = {
     realestate: [
+        { key: 'deal_type', label: 'Зарын төрөл', kind: 'select', options: ['Зарна', 'Түрээслүүлнэ'] },
+        {
+            key: 'property_type',
+            label: 'Хөрөнгийн төрөл',
+            kind: 'select',
+            options: ['Орон сууц', 'Хаус / амины сууц', 'Оффис', 'Үйлчилгээний талбай', 'Газар', 'Зуслан', 'Авто зогсоол'],
+        },
+        { key: 'project', label: 'Төсөл / хотхон', kind: 'text', placeholder: 'Ривер Гарден' },
+        { key: 'block', label: 'Блок / корпус', kind: 'text', placeholder: 'A блок' },
         { key: 'rooms', label: 'Өрөөний тоо', kind: 'number', min: 0, max: 30, placeholder: '2' },
         { key: 'area_m2', label: 'Талбай', kind: 'number', unit: 'м²', min: 0, max: 100000, step: 'any', placeholder: '78' },
         { key: 'district', label: 'Дүүрэг / хот', kind: 'text', placeholder: 'ХУД' },
@@ -101,6 +127,15 @@ export const LISTING_ATTRIBUTE_FIELDS: Record<ListingKind, AttributeField[]> = {
         { key: 'built_year', label: 'Ашиглалтад орсон он', kind: 'number', min: 1900, max: 2100, placeholder: '2019' },
         { key: 'is_furnished', label: 'Тавилгатай', kind: 'boolean' },
         { key: 'mortgage_available', label: 'Ипотекийн зээлд тохирно', kind: 'boolean' },
+        { key: 'price_per_m2', label: 'м² үнэ', kind: 'number', unit: '₮', min: 0, max: 1000000000, placeholder: '4500000' },
+        { key: 'down_payment_pct', label: 'Урьдчилгаа', kind: 'number', unit: '%', min: 0, max: 100, placeholder: '30' },
+        {
+            key: 'build_status',
+            label: 'Барилгын төлөв',
+            kind: 'select',
+            options: ['Ашиглалтад орсон', 'Баригдаж буй', 'Захиалга авч буй'],
+        },
+        { key: 'handover', label: 'Ашиглалтад орох хугацаа', kind: 'text', placeholder: '2027 оны 2-р улирал' },
     ],
     auto: [
         { key: 'make', label: 'Марк', kind: 'text', placeholder: 'Toyota' },
@@ -138,6 +173,15 @@ export function listingKindOf(attributes: unknown): ListingKind | null {
  */
 export function defaultListingKind(category: unknown): ListingKind {
     return category === 'auto' ? 'auto' : 'realestate';
+}
+
+/**
+ * Can a listing in this shop be either kind? Only the combined
+ * `realestate_auto` pack mixes property and cars; a dedicated `realestate` shop
+ * never needs the kind toggle (and must never store a car by accident).
+ */
+export function allowsListingKindChoice(businessType: unknown): boolean {
+    return businessType !== 'realestate';
 }
 
 function formatValue(field: AttributeField, raw: unknown): string | null {
@@ -212,6 +256,7 @@ export function summariseListingAttributes(attributes: unknown): string {
     const parts: string[] = [];
 
     if (kind === 'realestate') {
+        if (data.project) parts.push(String(data.project));
         if (data.rooms) parts.push(`${data.rooms} өрөө`);
         if (data.area_m2) parts.push(`${Number(data.area_m2).toLocaleString('en-US')} м²`);
         if (data.district) parts.push(String(data.district));

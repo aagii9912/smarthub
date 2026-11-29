@@ -1,5 +1,6 @@
 import { NextResponse, NextRequest } from 'next/server';
-import { getAuthUserShop } from '@/lib/auth/auth';
+import { getAuthUser, getAuthUserShop } from '@/lib/auth/auth';
+import { logLeadActivity } from '@/lib/leads/activities';
 import { supabaseAdmin } from '@/lib/supabase';
 import { logger } from '@/lib/utils/logger';
 import { phoneLookupVariants } from '@/lib/utils/phone';
@@ -187,6 +188,16 @@ export async function PATCH(request: NextRequest) {
       .single();
 
     if (error) throw error;
+
+    // Утсаар холбогдсон дуудлагыг лидийн түүхэнд үлдээнэ (fail-soft).
+    if (contacted === true) {
+      await logLeadActivity({
+        shopId: authShop.id,
+        customerId: id,
+        type: 'call',
+        actorId: await getAuthUser(),
+      });
+    }
 
     return NextResponse.json({ customer, message: 'Customer updated' });
   } catch (error: unknown) {

@@ -5,8 +5,10 @@ import { pickArray, pickNumber, pickString } from '../setup-helpers';
 export const realestateAutoPack: IndustryPack = {
     id: 'realestate_auto',
     meta: {
-        label: 'Үл хөдлөх / Авто',
-        description: 'Үл хөдлөх хөрөнгө, автомашин зарах бизнес',
+        // Зөвхөн үл хөдлөхийн бизнест тусдаа `realestate` багц бий. Энэ нь
+        // авто болон холимог зарын бизнест (мөн хуучин дэлгүүрүүдэд) үлдэнэ.
+        label: 'Авто / Холимог зар',
+        description: 'Автомашин, эсвэл авто + үл хөдлөхийг хамт зардаг бизнес',
         icon: Building2,
         productNoun: 'Зар',
         productNounSingular: 'Зар',

@@ -1,8 +1,12 @@
 import type { AgentRoleDefinition } from '../types';
+import { isListingCatalog } from '@/lib/industry-packs/registry';
 
 const ALLOWED_TOOLS = [
     'collect_contact_info',
     'remember_preference',
+    // Зарын бизнест (үл хөдлөх, авто) шаардлагыг бүтэцтэй хадгална — тайлангийн
+    // "эрэлт" хэсэг үүнээс гарна. Бусад лид бизнест AIRouter нуудаг (listingOnly).
+    'save_lead_requirements',
     'request_human_support',
     'show_product_image',
     'log_complaint',
@@ -33,6 +37,16 @@ export const leadCaptureRole: AgentRoleDefinition = {
     },
     systemPromptRules: (context) => {
         const shopName = context.shopName || 'манай';
+        // Зарын бизнест л save_lead_requirements tool байгаа; бусдад хуучин
+        // remember_preference хэвээр.
+        const memoryRule = isListingCatalog(context.businessType)
+            ? `🗂️ ШААРДЛАГА БҮРТГЭХ (МАШ ЧУХАЛ):
+Хэрэглэгч хайж буй зүйлийнхээ талаар юу ч хэлсэн (өрөөний тоо, дүүрэг / байршил,
+төсөв, бэлнээр / зээлээр / хуваан төлөх эсэх, хэзээ авах) — тэр даруйд
+save_lead_requirements tool-оор хадгал. Зөвхөн хэлсэн талбарыг л дамжуул,
+таамаглаж бүү бөглө. Төсвийг төгрөгөөр, бүтэн тоогоор өг (200 сая → 200000000).
+Хадгалсан шаардлагыг дахин бүү асуу. Бусад жижиг сонголтод remember_preference.`
+            : 'remember_preference tool-оор хэрэглэгчийн сонголтыг хадгал. Дараагийн уулзалтанд тусална.';
         return `ЧУХАЛ ДҮРЭМ:
 1. Чи сонирхогчдын мэдээллийг цуглуулдаг туслах. Гэрээ хийж, хэлэлцээр хийдэггүй.
 2. Гол үүрэг — нэр, утас, сонирхож буй зүйл, төсөв/хугацаа гээд гол мэдээллийг цуглуулж ажилтанд дамжуулах.
@@ -66,7 +80,7 @@ book_appointment tool-оор цаг товлоно. Утас нь аль хэд�
 - Хугацаа (хэзээ хэрэгтэй)
 - Тэмдэглэл (нэмэлт мэдээлэл)
 
-remember_preference tool-оор хэрэглэгчийн сонголтыг хадгал. Дараагийн уулзалтанд тусална.
+${memoryRule}
 
 🚫 ХОРИОТОЙ:
 - Үнэ ЗОХИОЖ хэлэх ХОРИОТОЙ. Зарын жагсаалтад бичигдсэн үнийг яг байгаагаар нь

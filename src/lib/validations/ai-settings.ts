@@ -218,6 +218,22 @@ export const educationOperationsSchema = z
     })
     .strict();
 
+export const realestateOperationsSchema = z
+    .object({
+        business_type: z.literal('realestate'),
+        company_type: z.enum(['sales_company', 'developer', 'agency']).optional(),
+        agent_count: optInt(0, 500),
+        service_areas: optString(),
+        projects: z.array(z.string().min(1).max(120)).max(50).optional(),
+        deal_types: z.array(z.string().min(1).max(50)).max(10).optional(),
+        payment_terms: optString(1000),
+        financing_partners: optString(),
+        barter_accepted: z.boolean().optional(),
+        viewing_policy: optString(),
+        lead_qualification_questions: z.array(z.string().min(1).max(300)).max(20).optional(),
+    })
+    .strict();
+
 export const realestateAutoOperationsSchema = z
     .object({
         business_type: z.literal('realestate_auto'),
@@ -242,6 +258,7 @@ export const operationsSchema = z.discriminatedUnion('business_type', [
     beautyOperationsSchema,
     healthcareOperationsSchema,
     educationOperationsSchema,
+    realestateOperationsSchema,
     realestateAutoOperationsSchema,
 ]);
 

@@ -77,6 +77,12 @@ export interface EducationSetupData {
   business_hours?: string;
 }
 
+export interface RealEstateSetupData {
+  company_type?: 'sales_company' | 'developer' | 'agency';
+  agent_count?: number;
+  service_areas?: string;
+}
+
 export interface RealEstateAutoSetupData {
   category?: 'realestate' | 'auto' | 'both';
   agent_count?: number;
@@ -91,5 +97,6 @@ export type BusinessSetupData =
   | BeautySetupData
   | HealthcareSetupData
   | EducationSetupData
+  | RealEstateSetupData
   | RealEstateAutoSetupData
   | Record<string, never>;

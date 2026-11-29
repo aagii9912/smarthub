@@ -81,6 +81,12 @@ const FULL_SETUP: Record<string, unknown> = {
     financing_partners: 'Хаан банк',
     inspection_policy: 'Ажлын өдөр',
     lead_qualification_questions: ['Төсөв хэд вэ?', 'Хэзээ авах вэ?'],
+    company_type: 'sales_company',
+    projects: ['Ривер Гарден', 'Хүннү 2222'],
+    deal_types: ['Зарах', 'Түрээслэх'],
+    payment_terms: 'Урьдчилгаа 30%',
+    barter_accepted: true,
+    viewing_policy: 'Загварын байр өдөр бүр',
 };
 
 const product: AIProduct = {

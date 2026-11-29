@@ -11,7 +11,7 @@
  */
 
 import { supabaseAdmin } from '@/lib/supabase';
-import { LEAD_STAGE_TAGS, isClosedLead } from '@/lib/dashboard/leadStages';
+import { currentLeadStage, isClosedLead } from '@/lib/dashboard/leadStages';
 import { ubDayStart } from '../time';
 import type { AutomationConfigField, AutomationDef } from '../types';
 import { DAY, HOUR, callCustomerTask, configNumber, dailyShopSubject, summaryHourField } from './shared';
@@ -34,10 +34,7 @@ export const followUpDaysField: AutomationConfigField = {
 
 /** Лийдийн одоогийн шат (pipeline-ийн хамгийн ахисан tag). */
 export function currentStage(tags: unknown): string | null {
-    const list = Array.isArray(tags) ? tags : [];
-    let stage: string | null = null;
-    for (const s of LEAD_STAGE_TAGS) if (list.includes(s)) stage = s;
-    return stage;
+    return currentLeadStage(tags);
 }
 
 export function followUpNote(days: number, tags: unknown): string {

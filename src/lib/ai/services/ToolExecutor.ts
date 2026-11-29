@@ -4,7 +4,7 @@
  * Handler files:
  *   - OrderHandlers:    create_order, cancel_order, update_order, check_order_status, checkout
  *   - CartHandlers:     add_to_cart, view_cart, remove_from_cart
- *   - CustomerHandlers: collect_contact_info, request_human_support, remember_preference
+ *   - CustomerHandlers: collect_contact_info, request_human_support, remember_preference, save_lead_requirements
  *   - ProductHandlers:  show_product_image, suggest_related_products, check_payment_status, log_complaint
  */
 
@@ -21,6 +21,7 @@ import type {
     RemoveFromCartArgs,
     CheckoutArgs,
     RememberPreferenceArgs,
+    SaveLeadRequirementsArgs,
     CheckPaymentArgs,
     CheckOrderStatusArgs,
     CheckDeliveryStatusArgs,
@@ -36,20 +37,20 @@ import type { AgentCapability } from '../agents/types';
 // Handler imports — re-exported for backward compatibility
 export { executeCreateOrder, executeCancelOrder, executeUpdateOrder, executeCheckOrderStatus, executeCheckout, executeCheckDeliveryStatus } from '../tools/handlers/OrderHandlers';
 export { executeAddToCart, executeViewCart, executeRemoveFromCart, executeSendCheckoutLink } from '../tools/handlers/CartHandlers';
-export { executeCollectContact, executeRequestSupport, executeRememberPreference } from '../tools/handlers/CustomerHandlers';
+export { executeCollectContact, executeRequestSupport, executeRememberPreference, executeSaveLeadRequirements } from '../tools/handlers/CustomerHandlers';
 export { executeShowProductImage, executeSuggestRelatedProducts, executeCheckPaymentStatus, executeLogComplaint } from '../tools/handlers/ProductHandlers';
 export { executeBookAppointment, executeListAppointments, executeCancelAppointment } from '../tools/handlers/AppointmentHandlers';
 
 // Also import for local use in executeTool router
 import { executeCreateOrder, executeCancelOrder, executeUpdateOrder, executeCheckOrderStatus, executeCheckout, executeCheckDeliveryStatus } from '../tools/handlers/OrderHandlers';
 import { executeAddToCart, executeViewCart, executeRemoveFromCart, executeSendCheckoutLink } from '../tools/handlers/CartHandlers';
-import { executeCollectContact, executeRequestSupport, executeRememberPreference } from '../tools/handlers/CustomerHandlers';
+import { executeCollectContact, executeRequestSupport, executeRememberPreference, executeSaveLeadRequirements } from '../tools/handlers/CustomerHandlers';
 import { executeShowProductImage, executeSuggestRelatedProducts, executeCheckPaymentStatus, executeLogComplaint } from '../tools/handlers/ProductHandlers';
 import { executeBookAppointment, executeListAppointments, executeCancelAppointment } from '../tools/handlers/AppointmentHandlers';
 import {
     CreateOrderSchema, CancelOrderSchema, CheckOrderStatusSchema, UpdateOrderSchema, CheckDeliveryStatusSchema,
     AddToCartSchema, ViewCartSchema, RemoveFromCartSchema, CheckoutSchema, SendCheckoutLinkSchema,
-    CollectContactSchema, RequestHumanSupportSchema, RememberPreferenceSchema,
+    CollectContactSchema, RequestHumanSupportSchema, RememberPreferenceSchema, SaveLeadRequirementsSchema,
     ShowProductImageSchema, SuggestRelatedProductsSchema, CheckPaymentStatusSchema, LogComplaintSchema,
     BookAppointmentSchema, ListAppointmentsSchema, CancelAppointmentSchema
 } from '../tools/definitions';
@@ -68,6 +69,7 @@ const TOOL_SCHEMAS: Record<string, z.ZodTypeAny> = {
     collect_contact_info: CollectContactSchema,
     request_human_support: RequestHumanSupportSchema,
     remember_preference: RememberPreferenceSchema,
+    save_lead_requirements: SaveLeadRequirementsSchema,
     show_product_image: ShowProductImageSchema,
     suggest_related_products: SuggestRelatedProductsSchema,
     check_payment_status: CheckPaymentStatusSchema,
@@ -171,6 +173,8 @@ export async function executeTool(
                 return await executeRequestSupport(validatedArgs as RequestHumanSupportArgs, context);
             case 'remember_preference':
                 return await executeRememberPreference(validatedArgs as RememberPreferenceArgs, context);
+            case 'save_lead_requirements':
+                return await executeSaveLeadRequirements(validatedArgs as SaveLeadRequirementsArgs, context);
 
             // Product & analytics handlers
             case 'show_product_image':
