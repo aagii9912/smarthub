@@ -20,6 +20,8 @@ import { useAIStats } from '@/hooks/useAIStats';
 import { useActiveShopAgent } from '@/hooks/useActiveShopAgent';
 import { resolveArchetype } from '@/lib/dashboard/archetypes';
 import { BookingReport, LeadReport } from '@/components/dashboard/OperationsReport';
+import { LeadInsightsReport } from '@/components/dashboard/LeadInsightsReport';
+import { isListingCatalog } from '@/lib/industry-packs/registry';
 import { cn } from '@/lib/utils';
 import {
     RefreshCw,
@@ -600,7 +602,12 @@ function ReportsPageContent() {
                 <BookingReport data={salesData?.appointments} />
             )}
             {!isLoadingCurrent && activeTab === 'ops' && opsArchetype === 'lead' && (
-                <LeadReport data={salesData?.leads} />
+                <>
+                    <LeadReport data={salesData?.leads} />
+                    {/* Зарын бизнест (үл хөдлөх, авто): юу асуусан, аль зар
+                        эрэлттэй, ямар байр хайж байна. */}
+                    {isListingCatalog(agent.businessType) && <LeadInsightsReport period={period} />}
+                </>
             )}
 
             {/* ─────────── AI Tab ─────────── */}

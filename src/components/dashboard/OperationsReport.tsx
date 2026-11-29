@@ -6,7 +6,7 @@ import type { AppointmentsReport, LeadsReport, ReportDailyPoint } from '@/hooks/
 import { CalendarCheck, CalendarClock, UserX, CheckCircle2, Users, PhoneCall, Target, TrendingUp } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 
-function StatCard({ icon: Icon, label, value, tone, featured }: { icon: LucideIcon; label: string; value: string | number; tone: string; featured?: boolean }) {
+export function StatCard({ icon: Icon, label, value, tone, featured }: { icon: LucideIcon; label: string; value: string | number; tone: string; featured?: boolean }) {
     return (
         <div className={cn('card-outlined p-4', featured && 'card-featured')}>
             <div className="flex items-center gap-2 mb-2">
@@ -48,7 +48,7 @@ function DailyBars({ data }: { data: ReportDailyPoint[] }) {
     );
 }
 
-function Bar({ label, value, pct, tone }: { label: string; value: number; pct: number; tone: string }) {
+export function Bar({ label, value, pct, tone }: { label: string; value: number; pct: number; tone: string }) {
     return (
         <div>
             <div className="flex items-center justify-between mb-1.5">

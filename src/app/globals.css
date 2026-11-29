@@ -121,6 +121,11 @@
   --destructive-foreground: #FFFFFF;
   --success: #10B981;
   --success-foreground: #FFFFFF;
+  /* Статусын өнгөний alias. `var(--status-success)` / `var(--status-danger)`-ийг
+     dashboard-ийн олон компонент ашигладаг ч хэзээ ч тодорхойлогдоогүй байсан тул
+     тэдгээр өнгө (хөрвүүлсэн / татгалзсан мөр, амжилтын тэмдэг) огт зурагддаггүй байв. */
+  --status-success: #10B981;
+  --status-danger: #EF4444;
   --warning: #F59E0B;
   --warning-foreground: #111111;
   --info: #3B82F6;
