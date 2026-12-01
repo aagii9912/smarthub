@@ -44,7 +44,15 @@ export async function getAuthUserShopAccess(): Promise<ShopAccess | null> {
     // 1) Эзэн эсэхийг шалгана.
     let ownerQuery = supabase.from('shops').select(SHOP_SELECT).eq('user_id', userId);
     if (requestedShopId) ownerQuery = ownerQuery.eq('id', requestedShopId);
-    const { data: ownerShops, error: ownerErr } = await ownerQuery.limit(1);
+    // x-shop-id ирээгүй үед үргэлж НЭГ ижил дэлгүүрийг сонгоно — /api/user/shops-ын
+    // (клиентийн анхдагч идэвхтэй дэлгүүр) эрэмбэтэй адил: setup дууссан → идэвхтэй →
+    // хуучин эхэлж. Эрэмбэгүй limit(1) нь олон дэлгүүртэй эзэнд хүсэлт бүрт өөр
+    // дэлгүүр буцааж, тохиргоо нэг дэлгүүрт хадгалагдаад цэс өөрийг уншдаг байсан.
+    const { data: ownerShops, error: ownerErr } = await ownerQuery
+        .order('setup_completed', { ascending: false, nullsFirst: false })
+        .order('is_active', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: true })
+        .limit(1);
 
     if (ownerErr) {
         logger.error('getAuthUserShopAccess owner query error:', { error: ownerErr });

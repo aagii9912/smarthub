@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getAuthUser, supabaseAdmin } from '@/lib/auth/auth';
-import { requirePermission, ForbiddenError } from '@/lib/auth/membership';
+import { getAuthUserShopAccess, requirePermission, ForbiddenError } from '@/lib/auth/membership';
 import { getPlanTypeFromSubscription } from '@/lib/ai/AIRouter';
 import { checkShopLimit } from '@/lib/ai/config/plans';
 import { logger } from '@/lib/utils/logger';
@@ -10,7 +10,7 @@ import { notifyChannelClaimed, withChannelContext, type ChannelPlatform } from '
 import { verifyFacebookPageToken, verifyInstagramAccountToken } from '@/lib/facebook/verifyChannelToken';
 
 // GET - Get user's shop
-export async function GET(request: NextRequest) {
+export async function GET() {
   try {
     const userId = await getAuthUser();
 
@@ -18,20 +18,31 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const shopId = request.headers.get('x-shop-id');
-    const supabase = supabaseAdmin();
-
-    let query = supabase.from('shops').select('id, name, owner_name, phone, is_active, subscription_plan, setup_completed, created_at, facebook_page_id, facebook_page_name, instagram_business_account_id, instagram_username, description, bank_name, account_name, account_number, register_number, merchant_type, ai_emotion, ai_instructions, is_ai_active, custom_knowledge, policies, notify_on_order, notify_on_contact, notify_on_support, notify_on_cancel, qpay_status, business_type, business_setup_data, ai_agent_role, ai_agent_capabilities, ai_agent_config, ai_agent_name, ai_setup_completed_at, accepted_payment_methods, delivery_policy').eq('user_id', userId);
-    if (shopId) {
-      query = query.eq('id', shopId);
-    } else {
-      query = query.order('created_at', { ascending: false }).limit(1);
+    // Идэвхтэй дэлгүүрийг бусад бүх маршруттай ижил дүрмээр (эзэн ЭСВЭЛ active гишүүн,
+    // x-shop-id-г хүндэтгэнэ) тодорхойлно. Өмнө нь энд зөвхөн эзний дэлгүүрийг,
+    // header-гүй үед ХАМГИЙН ШИНЭ дэлгүүрийг буцаадаг байсан тул гишүүнд shop=null
+    // (цэс, dashboard онлайн дэлгүүрийн харагдацад унадаг), олон дэлгүүртэй эзэнд
+    // тохиргоо хадгалдаг дэлгүүрээс өөр дэлгүүрийн business_type уншигддаг байв.
+    const access = await getAuthUserShopAccess();
+    if (!access) {
+      return NextResponse.json({ shop: null });
     }
 
-    const { data: shop, error } = await query.maybeSingle();
+    const supabase = supabaseAdmin();
+    const { data: shop, error } = await supabase
+      .from('shops')
+      .select('id, name, owner_name, phone, is_active, subscription_plan, setup_completed, created_at, facebook_page_id, facebook_page_name, instagram_business_account_id, instagram_username, description, bank_name, account_name, account_number, register_number, merchant_type, ai_emotion, ai_instructions, is_ai_active, custom_knowledge, policies, notify_on_order, notify_on_contact, notify_on_support, notify_on_cancel, qpay_status, business_type, business_setup_data, ai_agent_role, ai_agent_capabilities, ai_agent_config, ai_agent_name, ai_setup_completed_at, accepted_payment_methods, delivery_policy')
+      .eq('id', access.shop.id)
+      .maybeSingle();
 
     if (error) {
       throw error;
+    }
+
+    // Staff гишүүнд дансны мэдээлэл хэрэггүй.
+    if (shop && access.role === 'staff') {
+      const row = shop as Record<string, unknown>;
+      for (const key of ['bank_name', 'account_name', 'account_number', 'register_number']) delete row[key];
     }
 
     return NextResponse.json({ shop });

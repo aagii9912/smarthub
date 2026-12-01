@@ -42,6 +42,7 @@ import { cn } from '@/lib/utils';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useActiveShopAgent } from '@/hooks/useActiveShopAgent';
 import { itemNoun, resolveArchetype, type DashboardArchetype } from '@/lib/dashboard/archetypes';
+import { isListingCatalog } from '@/lib/industry-packs/registry';
 
 interface PillTab {
     id: string;
@@ -145,6 +146,8 @@ export function MobileNav() {
                                 const label =
                                     item.nameKey === 'products' && agent.businessType
                                         ? itemNoun(agent.businessType)
+                                        : item.nameKey === 'customers' && isListingCatalog(agent.businessType)
+                                        ? t.sidebar.prospects
                                         : (t.sidebar as Record<string, string>)[item.nameKey] || item.fallback;
                                 return (
                                     <Link

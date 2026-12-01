@@ -23,6 +23,9 @@ import {
     TimeFilter,
 } from './shared';
 import { LeadSourceCard, FollowUpCard, SecondarySections } from './widgets';
+import { ListingAskedCards } from './ListingAskedCards';
+import { useActiveShopAgent } from '@/hooks/useActiveShopAgent';
+import { isListingCatalog } from '@/lib/industry-packs/registry';
 
 /**
  * Lead archetype — for shops whose AI agent has the `lead_capture` capability
@@ -33,6 +36,22 @@ export function LeadDashboardView() {
     const { user, shop } = useAuth();
     const { t } = useLanguage();
     const [timeFilter, setTimeFilter] = useState<TimeFilter>('today');
+    // Зарын бизнес (үл хөдлөх / авто) өөрийн үг хэллэг, «юу асууж байна» хэсэгтэй.
+    const agent = useActiveShopAgent();
+    const listing = isListingCatalog(agent.businessType);
+    const d = t.dashboard;
+    const h = t.listingHome;
+    const copy = listing
+        ? {
+              eyebrow: h.eyebrow, subtitle: h.subtitle, cta: h.cta, ctaHref: '/dashboard/products',
+              kpiNew: h.kpiNew, kpiPhone: h.kpiPhone, kpiWon: h.kpiWon, kpiRate: h.kpiRate,
+              recentTitle: h.recentTitle, recentSubtitle: h.recentSubtitle, funnelTitle: h.funnelTitle,
+          }
+        : {
+              eyebrow: d.leadEyebrow, subtitle: d.leadSubtitle, cta: d.leadCta, ctaHref: '/dashboard/customers',
+              kpiNew: d.kpiNewLeads, kpiPhone: d.kpiQualified, kpiWon: d.kpiConverted, kpiRate: d.kpiLeadConversion,
+              recentTitle: d.recentLeadsTitle, recentSubtitle: d.recentLeadsSubtitle, funnelTitle: d.leadFunnelTitle,
+          };
 
     const { data, isLoading, isError, refetch, isRefetching } = useDashboard(timeFilter);
     const { data: aiStats } = useAIStats(timeFilter);
@@ -50,11 +69,11 @@ export function LeadDashboardView() {
     const funnel = useMemo(() => {
         const base = Math.max(stats.newLeads, 1);
         return [
-            { label: t.dashboard.kpiNewLeads, value: stats.newLeads, tone: 'var(--brand-indigo)' },
-            { label: t.dashboard.kpiQualified, value: stats.qualified, tone: 'var(--brand-violet-500)' },
-            { label: t.dashboard.kpiConverted, value: stats.converted, tone: 'var(--status-success)' },
+            { label: copy.kpiNew, value: stats.newLeads, tone: 'var(--brand-indigo)' },
+            { label: copy.kpiPhone, value: stats.qualified, tone: 'var(--brand-violet-500)' },
+            { label: copy.kpiWon, value: stats.converted, tone: 'var(--status-success)' },
         ].map((s) => ({ ...s, pct: Math.round((s.value / base) * 100) }));
-    }, [stats, t.dashboard]);
+    }, [stats, copy.kpiNew, copy.kpiPhone, copy.kpiWon]);
 
     if (isLoading) {
         return <DashboardSkeleton />;
@@ -86,20 +105,20 @@ export function LeadDashboardView() {
         <PullToRefresh onRefresh={handleRefresh}>
             <div className="space-y-6 max-w-[1400px] mx-auto">
                 <DashboardHero
-                    eyebrow={t.dashboard.leadEyebrow}
+                    eyebrow={copy.eyebrow}
                     title={
                         <>
                             {t.dashboard.greeting}, {firstName} <span aria-hidden>👋</span>
                         </>
                     }
-                    subtitle={t.dashboard.leadSubtitle.replace('{count}', String(aiConvCount))}
+                    subtitle={copy.subtitle.replace('{count}', String(aiConvCount))}
                     timeFilter={timeFilter}
                     onTimeFilterChange={setTimeFilter}
                     onRefresh={() => refetch()}
                     isRefetching={isRefetching}
                     exportType="customers"
-                    ctaHref="/dashboard/customers"
-                    ctaLabel={t.dashboard.leadCta}
+                    ctaHref={copy.ctaHref}
+                    ctaLabel={copy.cta}
                 />
 
                 {/* ─── KPI row ─── */}
@@ -110,18 +129,21 @@ export function LeadDashboardView() {
                     className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4"
                 >
                     <motion.div variants={itemVariants}>
-                        <KPI label={t.dashboard.kpiNewLeads} value={stats.newLeads.toString()} featured />
+                        <KPI label={copy.kpiNew} value={stats.newLeads.toString()} featured />
                     </motion.div>
                     <motion.div variants={itemVariants}>
-                        <KPI label={t.dashboard.kpiQualified} value={stats.qualified.toString()} />
+                        <KPI label={copy.kpiPhone} value={stats.qualified.toString()} />
                     </motion.div>
                     <motion.div variants={itemVariants}>
-                        <KPI label={t.dashboard.kpiConverted} value={stats.converted.toString()} />
+                        <KPI label={copy.kpiWon} value={stats.converted.toString()} />
                     </motion.div>
                     <motion.div variants={itemVariants}>
-                        <KPI label={t.dashboard.kpiLeadConversion} value={stats.newLeads > 0 ? `${stats.conversionRate}%` : '—'} />
+                        <KPI label={copy.kpiRate} value={stats.newLeads > 0 ? `${stats.conversionRate}%` : '—'} />
                     </motion.div>
                 </motion.div>
+
+                {/* ─── Зарын бизнес: юу асууж байна + хамгийн их асуусан зар ─── */}
+                {listing && <ListingAskedCards period={timeFilter} />}
 
                 {/* ─── Recent leads + Funnel ─── */}
                 <motion.div
@@ -133,8 +155,8 @@ export function LeadDashboardView() {
                     <motion.div variants={itemVariants} className="lg:col-span-2">
                         <div className="card-outlined overflow-hidden">
                             <div className="px-5 py-4 border-b border-border">
-                                <div className="text-[15px] font-semibold text-foreground">{t.dashboard.recentLeadsTitle}</div>
-                                <div className="text-[12px] text-muted-foreground mt-0.5">{t.dashboard.recentLeadsSubtitle}</div>
+                                <div className="text-[15px] font-semibold text-foreground">{copy.recentTitle}</div>
+                                <div className="text-[12px] text-muted-foreground mt-0.5">{copy.recentSubtitle}</div>
                             </div>
                             {recent.length === 0 ? (
                                 <div className="px-5 py-16 text-center text-sm text-muted-foreground flex flex-col items-center gap-3">
@@ -195,7 +217,7 @@ export function LeadDashboardView() {
                     {/* Funnel */}
                     <motion.div variants={itemVariants}>
                         <div className="card-outlined p-5 h-full">
-                            <div className="text-[15px] font-semibold text-foreground mb-4">{t.dashboard.leadFunnelTitle}</div>
+                            <div className="text-[15px] font-semibold text-foreground mb-4">{copy.funnelTitle}</div>
                             <div className="space-y-4">
                                 {funnel.map((s) => (
                                     <div key={s.label}>

@@ -33,6 +33,9 @@ import { PageHero } from '@/components/ui/PageHero';
 import { cn } from '@/lib/utils';
 import { AgentWizard } from './components/AgentWizard';
 import { AgentOverview } from './components/AgentOverview';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { resolveArchetype } from '@/lib/dashboard/archetypes';
+import { isListingCatalog } from '@/lib/industry-packs/registry';
 import { BrandSection } from './components/sections/BrandSection';
 import { PoliciesSection } from './components/sections/PoliciesSection';
 import { OperationsPanel } from './components/operations/OperationsPanel';
@@ -262,6 +265,9 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
 
     // ── Phase 2: cross-cutting + business-type state ──
     const [businessType, setBusinessType] = useState<BusinessType | null>(null);
+    const { t } = useLanguage();
+    const leadShop = businessType ? resolveArchetype(businessType) === 'lead' : false;
+    const listingShop = isListingCatalog(businessType);
     const [crossCutting, setCrossCutting] = useState<CrossCuttingConfig>({});
     const [workingHoursStructured, setWorkingHoursStructured] = useState<WeeklyHours>({});
     const [savingBrand, setSavingBrand] = useState(false);
@@ -824,8 +830,8 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
             <PageHero
                 eyebrow="AI АГЕНТ"
                 live
-                title="AI Sales agent ажиллаж байна"
-                subtitle="AI-ийн зан төлөв, мэдлэгийн сан, автоматжуулсан хариултыг тохируулаарай."
+                title={listingShop ? t.listingHome.aiHero : 'AI Sales agent ажиллаж байна'}
+                subtitle={listingShop ? t.listingHome.aiHeroSub : 'AI-ийн зан төлөв, мэдлэгийн сан, автоматжуулсан хариултыг тохируулаарай.'}
                 actions={
                     <div className="flex items-center gap-2 px-3 py-1.5 rounded-full border border-white/[0.08] bg-white/[0.03] text-[12px] text-white/70">
                         <Sparkles className="w-3.5 h-3.5 text-[var(--brand-indigo-400)]" strokeWidth={1.5} />
@@ -935,7 +941,7 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
                                 AI хэрхэн ярихыг та өөрөө тохируулна. Хэрэв AI{' '}
                                 <strong className="text-white/65">хэт зөөлөн</strong> санагдаж байвал
                                 «Борлуулалтын зан»-г <strong className="text-white/65">Шулуухан</strong> болгож,
-                                захиалга руу илүү идэвхтэй хөтлүүлээрэй.
+                                {listingShop ? 'үзлэг, уулзалт руу' : 'захиалга руу'} илүү идэвхтэй хөтлүүлээрэй.
                             </p>
                         </div>
 
@@ -1090,7 +1096,9 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
                             value={aiInstructions}
                             onChange={(e) => setAiInstructions(e.target.value)}
                             className={cn(inputCls, 'resize-none min-h-[120px] font-mono text-[12px]')}
-                            placeholder="Жишээ: Хэрэглэгч эргэлзвэл 2 өөр сонголт санал болго. Захиалга баталгаажуулахдаа нийт дүн, хүргэлтийн хугацааг давтаж хэл."
+                            placeholder={listingShop
+                                ? 'Жишээ: Үнэ асуухад м²-ийн үнэ, нийт үнэ хоёуланг хэл. Сонирхсон хүнээс утсыг нь аваад үзлэгийн цаг санал болго.'
+                                : 'Жишээ: Хэрэглэгч эргэлзвэл 2 өөр сонголт санал болго. Захиалга баталгаажуулахдаа нийт дүн, хүргэлтийн хугацааг давтаж хэл.'}
                         />
                         <p className="text-[11px] text-white/30 mt-1.5">
                             AI-аар автоматаар бичүүлэх эсвэл одоогийн зааврыг сайжруулах боломжтой
@@ -1321,7 +1329,9 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
                         </div>
                     </div>
 
-                    {/* Policies */}
+                    {/* Policies — хүргэлт, буцаалт, төлбөрийн арга: лид бизнест (үл хөдлөх) хамаарахгүй.
+                        Тэдний төлбөрийн нөхцөл «Бизнес» таб дээр байна. */}
+                    {!leadShop && (
                     <div className="card-outlined p-6">
                         <h3 className="text-[14px] font-semibold text-foreground tracking-[-0.01em] mb-5 flex items-center gap-2">
                             <Shield
@@ -1431,6 +1441,7 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
                             </Button>
                         </div>
                     </div>
+                    )}
 
                     {/* AI хуваалцах хяналт (#5b/#5c) */}
                     <div className="card-outlined p-6">
@@ -1725,6 +1736,7 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
                                     l: 'Шинэ захиалга бүртгэгдэхэд',
                                     d: 'AI амжилттай захиалга бүртгэх үед утсанд дуугарах',
                                     v: notifyOnOrder,
+                                    commerceOnly: true,
                                     s: setNotifyOnOrder,
                                 },
                                 {
@@ -1743,6 +1755,7 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
                                     l: 'Захиалга цуцлах хүсэлт',
                                     d: 'Хэрэглэгч захиалгаа цуцлахыг хүссэн үед',
                                     v: notifyOnCancel,
+                                    commerceOnly: true,
                                     s: setNotifyOnCancel,
                                 },
                                 {
@@ -1755,18 +1768,21 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
                                     l: 'Төлбөр төлөгдөх',
                                     d: 'Захиалгын төлбөр амжилттай хүлээн авагдсан үед',
                                     v: notifyOnPaymentReceived,
+                                    commerceOnly: true,
                                     s: setNotifyOnPaymentReceived,
                                 },
                                 {
                                     l: 'Төлбөр амжилтгүй болох',
                                     d: 'Төлбөр амжилтгүй болсон гэж тэмдэглэгдсэн үед',
                                     v: notifyOnPaymentFailed,
+                                    commerceOnly: true,
                                     s: setNotifyOnPaymentFailed,
                                 },
                                 {
                                     l: 'Буцаалт',
                                     d: 'Төлбөрийн буцаалт хийгдсэн үед',
                                     v: notifyOnRefund,
+                                    commerceOnly: true,
                                     s: setNotifyOnRefund,
                                 },
                                 {
@@ -1797,6 +1813,7 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
                                     l: 'Бараа дуусах / нөөц багадах',
                                     d: 'Барааны үлдэгдэл 0 эсвэл бага үед',
                                     v: notifyOnLowStock,
+                                    commerceOnly: true,
                                     s: setNotifyOnLowStock,
                                 },
                                 {
@@ -1805,7 +1822,10 @@ function AdvancedSettings({ initialTab, onBack }: AdvancedSettingsProps = {}) {
                                     v: notifyOnImport,
                                     s: setNotifyOnImport,
                                 },
-                            ].map((n) => (
+                            ]
+                                // Лид бизнест (үл хөдлөх, сургалт) захиалга, төлбөр, нөөц байхгүй.
+                                .filter((n) => !(leadShop && n.commerceOnly))
+                                .map((n) => (
                                 <ToggleRow
                                     key={n.l}
                                     title={n.l}

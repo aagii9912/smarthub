@@ -15,7 +15,10 @@ vi.mock('@/lib/auth/auth', () => ({
 
 // RBAC: PATCH одоо requirePermission('settings:write')-ийг ашигладаг.
 const mockRequirePermission = vi.fn();
+// GET нь идэвхтэй дэлгүүрийг эзэн ЭСВЭЛ гишүүний эрхээр тодорхойлно.
+const mockGetAccess = vi.fn();
 vi.mock('@/lib/auth/membership', () => ({
+    getAuthUserShopAccess: () => mockGetAccess(),
     requirePermission: (...args: unknown[]) => mockRequirePermission(...args),
     ForbiddenError: class ForbiddenError extends Error {
         status = 403;
@@ -154,51 +157,64 @@ describe('Shop API', () => {
         it('returns 401 when not authenticated', async () => {
             mockGetClerkUser.mockResolvedValue(null);
 
-            const request = createRequest('GET');
-            const response = await GET(request);
+            const response = await GET();
 
             expect(response.status).toBe(401);
             const body = await response.json();
             expect(body.error).toBe('Unauthorized');
         });
 
-        it('returns shop data when authenticated', async () => {
+        it('returns the resolved shop when authenticated', async () => {
             mockGetClerkUser.mockResolvedValue('user-123');
-            const mockShop = { id: 'shop-1', name: 'My Shop', is_active: true };
+            mockGetAccess.mockResolvedValue({ shop: { id: 'shop-1' }, role: 'owner', userId: 'user-123' });
+            const mockShop = { id: 'shop-1', name: 'My Shop', is_active: true, bank_name: 'Хаан' };
             const chain = createMockChain(mockShop);
             mockSupabaseAdmin.mockReturnValue({ from: () => chain });
 
-            const request = createRequest('GET');
-            const response = await GET(request);
+            const response = await GET();
 
             expect(response.status).toBe(200);
             const body = await response.json();
             expect(body.shop).toEqual(mockShop);
+            expect(chain.eq).toHaveBeenCalledWith('id', 'shop-1');
         });
 
-        it('returns null shop when no shop exists', async () => {
+        it('returns null shop when the user has no accessible shop', async () => {
             mockGetClerkUser.mockResolvedValue('user-123');
-            const chain = createMockChain(null);
-            mockSupabaseAdmin.mockReturnValue({ from: () => chain });
+            mockGetAccess.mockResolvedValue(null);
 
-            const request = createRequest('GET');
-            const response = await GET(request);
+            const response = await GET();
 
             expect(response.status).toBe(200);
             const body = await response.json();
             expect(body.shop).toBeNull();
         });
 
-        it('filters by x-shop-id header when provided', async () => {
-            mockGetClerkUser.mockResolvedValue('user-123');
-            const chain = createMockChain({ id: 'shop-specific', name: 'Specific Shop' });
+        it('returns the shop to a team member, with its business type', async () => {
+            mockGetClerkUser.mockResolvedValue('member-1');
+            mockGetAccess.mockResolvedValue({ shop: { id: 'shop-9' }, role: 'admin', userId: 'member-1' });
+            const chain = createMockChain({ id: 'shop-9', business_type: 'realestate', bank_name: 'Хаан' });
             mockSupabaseAdmin.mockReturnValue({ from: () => chain });
 
-            const request = createRequest('GET', undefined, { 'x-shop-id': 'shop-specific' });
-            const response = await GET(request);
+            const response = await GET();
+            const body = await response.json();
 
-            expect(response.status).toBe(200);
-            expect(chain.eq).toHaveBeenCalledWith('id', 'shop-specific');
+            expect(body.shop.business_type).toBe('realestate');
+            expect(body.shop.bank_name).toBe('Хаан');
+        });
+
+        it('hides bank details from staff members', async () => {
+            mockGetClerkUser.mockResolvedValue('member-2');
+            mockGetAccess.mockResolvedValue({ shop: { id: 'shop-9' }, role: 'staff', userId: 'member-2' });
+            const chain = createMockChain({
+                id: 'shop-9', business_type: 'realestate', bank_name: 'Хаан', account_number: '5000', account_name: 'А', register_number: '1',
+            });
+            mockSupabaseAdmin.mockReturnValue({ from: () => chain });
+
+            const response = await GET();
+            const body = await response.json();
+
+            expect(body.shop).toEqual({ id: 'shop-9', business_type: 'realestate' });
         });
     });
 

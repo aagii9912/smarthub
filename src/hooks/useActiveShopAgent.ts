@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 import type { AgentRole, AgentCapability } from '@/lib/ai/agents/types';
 import type { BusinessType } from '@/lib/constants/business-types';
 
@@ -45,13 +46,17 @@ function readListingCategory(setup: unknown, businessType: unknown): ActiveShopA
  */
 export function useActiveShopAgent(): ActiveShopAgent {
     const [state, setState] = useState<ActiveShopAgent>(DEFAULT);
+    // Идэвхтэй дэлгүүрийн ганц эх сурвалж нь AuthContext. Өмнө нь mount болох мөчид
+    // localStorage-ийг шууд уншдаг байсан тул AuthContext идэвхтэй дэлгүүрээ тогтоохоос
+    // ӨМНӨ (эхний ачаалал, шинэ төхөөрөмж) x-shop-id-гүй хүсэлт явж, өөр дэлгүүрийн
+    // business_type-аар цэс / dashboard зурагддаг байв.
+    const { shop: activeShop, loading: authLoading } = useAuth();
+    const activeShopId = activeShop?.id ?? '';
 
     useEffect(() => {
+        if (authLoading) return;
         let cancelled = false;
-        const shopId =
-            typeof window !== 'undefined'
-                ? localStorage.getItem('smarthub_active_shop_id') || ''
-                : '';
+        const shopId = activeShopId;
 
         const fetchShop = async () => {
             try {
@@ -82,7 +87,7 @@ export function useActiveShopAgent(): ActiveShopAgent {
         return () => {
             cancelled = true;
         };
-    }, []);
+    }, [authLoading, activeShopId]);
 
     return state;
 }

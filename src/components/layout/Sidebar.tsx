@@ -48,6 +48,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { useFeatures } from '@/hooks/useFeatures';
 import { useActiveShopAgent } from '@/hooks/useActiveShopAgent';
 import { itemNoun, resolveArchetype, type DashboardArchetype } from '@/lib/dashboard/archetypes';
+import { isListingCatalog } from '@/lib/industry-packs/registry';
 import { hasRole } from '@/lib/auth/permissions';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
@@ -145,6 +146,8 @@ function SidebarInner() {
         // "Бүтээгдэхүүн"-ийг бизнесийн төрлөөр динамик noun болгоно
         // (Үйлчилгээ / Зар / Сургалт / Меню).
         if (key === 'products' && agent.businessType) return itemNoun(agent.businessType);
+        // Зарын бизнест (үл хөдлөх / авто) харилцагч бүр нь сонирхогч.
+        if (key === 'customers' && isListingCatalog(agent.businessType)) return t.sidebar.prospects;
         // Booking бизнесийн "Цаг захиалга" цэс.
         if (key === 'appointments') return t.dashboard.reportTabBooking;
         return (
