@@ -189,6 +189,11 @@ src/
 - All `/api/dashboard/*` endpoints require authenticated user
 - Shop context is passed via `x-shop-id` header (from `localStorage.getItem('smarthub_active_shop_id')`)
 
+### Subscription (Syncly plan) Payments
+- One flow confirms them: `confirmSubscriptionPayment()` in `src/lib/billing/subscriptionActivation.ts`. The webhook, the `check-payments` cron, `/api/subscription/check-payment`, `/api/pay/[id]` and `/api/payment/status/[paymentId]` all call it after verifying with QPay
+- Never set `payments.status = 'paid'` yourself on a `payment_type = 'subscription'` row. `paid` is written only after the plan is active, so a failed activation stays `pending` and the next cron run or QPay retry repairs it
+- One payment activates a plan once: a claim in `payments.metadata.activation_claimed_at` serializes concurrent callers, `metadata.subscription_activated_at` marks it done, `metadata.activation_error` holds the last failure
+
 ### Rate Limiting (Middleware)
 - **Strict**: `/api/chat`, `/api/ai` routes
 - **Standard**: All other API routes

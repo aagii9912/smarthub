@@ -64,18 +64,33 @@ export async function GET(
             if (isPaymentCompleted(paymentCheck)) {
                 const transactionId = getTransactionId(paymentCheck);
 
-                // Нэгдсэн confirmation helper — payment, order, stock, notifications
-                // бүгд нэг канончлон логикоор явна (webhook-той адилхан)
-                const { confirmOrderPayment } = await import('@/lib/services/PaymentConfirmationService');
-                await confirmOrderPayment({
-                    paymentId: payment.id,
-                    orderId: payment.order_id ?? null,
-                    transactionId,
-                    amount: Number(payment.amount),
-                    paymentMethod: 'qpay',
-                    confirmedVia: 'manual_check',
-                    paymentDetails: paymentCheck.rows?.[0] ?? null,
-                });
+                if (payment.payment_type === 'subscription') {
+                    const { confirmSubscriptionPayment } = await import('@/lib/billing/subscriptionActivation');
+                    const result = await confirmSubscriptionPayment({
+                        paymentId: payment.id,
+                        paymentCheck,
+                        confirmedVia: 'manual_check',
+                    });
+                    if (result.status === 'failed') {
+                        return NextResponse.json(
+                            { error: 'Subscription activation failed', reason: result.reason },
+                            { status: 500 }
+                        );
+                    }
+                } else {
+                    // Нэгдсэн confirmation helper — payment, order, stock, notifications
+                    // бүгд нэг канончлон логикоор явна (webhook-той адилхан)
+                    const { confirmOrderPayment } = await import('@/lib/services/PaymentConfirmationService');
+                    await confirmOrderPayment({
+                        paymentId: payment.id,
+                        orderId: payment.order_id ?? null,
+                        transactionId,
+                        amount: Number(payment.amount),
+                        paymentMethod: 'qpay',
+                        confirmedVia: 'manual_check',
+                        paymentDetails: paymentCheck.rows?.[0] ?? null,
+                    });
+                }
 
                 return NextResponse.json({
                     status: 'paid',
