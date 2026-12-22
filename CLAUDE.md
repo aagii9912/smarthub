@@ -226,6 +226,7 @@ src/
 | `vitest.config.ts` | Unit test config |
 | `playwright.config.ts` | E2E test config |
 | `tsconfig.json` | TypeScript config (`@/` path alias → `src/`) |
+| `.github/workflows/ci.yml` | PR + `main` check: typecheck, unit tests, build. Dummy env only; no lint until its existing errors are fixed |
 
 ---
 
