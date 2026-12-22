@@ -26,10 +26,6 @@
       "schedule": "*/5 * * * *"
     },
     {
-      "path": "/api/cron/telegram-channels",
-      "schedule": "*/5 * * * *"
-    },
-    {
       "path": "/api/cron/cleanup-orders",
       "schedule": "*/15 * * * *"
     },

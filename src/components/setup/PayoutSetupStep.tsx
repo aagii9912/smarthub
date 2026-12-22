@@ -15,7 +15,7 @@ interface PayoutSetupStepProps {
     };
 }
 
-export const BANK_OPTIONS = [
+const BANK_OPTIONS = [
     { value: 'Хаан банк', label: 'Хаан банк' },
     { value: 'Голомт банк', label: 'Голомт банк' },
     { value: 'Худалдаа хөгжлийн банк', label: 'Худалдаа хөгжлийн банк (TDB)' },

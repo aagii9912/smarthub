@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
 
         const { data: pendingPayments, error } = await supabase
             .from('payments')
-            .select('id, amount, order_id, shop_id, qpay_invoice_id, metadata, payment_method, payment_type')
+            .select('id, amount, order_id, shop_id, qpay_invoice_id, metadata, payment_method')
             .eq('status', 'pending')
             .eq('payment_method', 'qpay')
             .not('qpay_invoice_id', 'is', null)
@@ -74,22 +74,6 @@ export async function GET(request: NextRequest) {
                 }
 
                 const transactionId = getTransactionId(paymentCheck);
-
-                // Telegram сарын эрх захиалгагүй тул нэгдсэн урсгалаар явна (эрх нээх, линк илгээх)
-                if (payment.payment_type === 'telegram') {
-                    const { confirmOrderPayment } = await import('@/lib/services/PaymentConfirmationService');
-                    await confirmOrderPayment({
-                        paymentId: payment.id,
-                        orderId: null,
-                        transactionId,
-                        amount: Number(payment.amount),
-                        paymentMethod: 'qpay',
-                        confirmedVia: 'cron_check_payments',
-                        paymentDetails: paymentCheck.rows?.[0] ?? null,
-                    });
-                    confirmed++;
-                    continue;
-                }
 
                 // ── Update payment to paid ──
                 const updatedMetadata = {

@@ -42,7 +42,6 @@ import {
     UserCog,
     CalendarClock,
     Workflow,
-    Send,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLanguage } from '@/contexts/LanguageContext';
@@ -91,7 +90,6 @@ const INSIGHTS: NavLink[] = [
     // Товчтой мессежийн урсгал (ManyChat маягийн) — лид бизнест.
     { nameKey: 'flows', href: '/dashboard/flows', icon: Workflow, minRole: 'admin', archetypes: ['lead'] },
     { nameKey: 'commentMgmt', href: '/dashboard/comment-automation', icon: MessageSquareMore, minRole: 'admin' },
-    { nameKey: 'telegram', href: '/dashboard/telegram', icon: Send, minRole: 'admin' },
     { nameKey: 'storyLinks', href: '/dashboard/story-product-links', icon: Images },
     { nameKey: 'cart', href: '/dashboard/cart', icon: ShoppingCart, feature: 'cart_system', archetypes: ['commerce'] },
     { nameKey: 'paymentAudit', href: '/dashboard/payment-audit', icon: Shield, minRole: 'admin', archetypes: ['commerce'] },

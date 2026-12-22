@@ -35,7 +35,6 @@ import {
     Box,
     Images,
     UserCog,
-    Send,
     X,
     Workflow,
 } from 'lucide-react';
@@ -76,7 +75,6 @@ const MORE_ITEMS: MoreItem[] = [
     { nameKey: 'automations', fallback: 'Автомат туслах', href: '/dashboard/automations', icon: Zap },
     { nameKey: 'flows', fallback: 'Товчтой урсгал', href: '/dashboard/flows', icon: Workflow, archetypes: ['lead'] },
     { nameKey: 'commentMgmt', fallback: 'Comment', href: '/dashboard/comment-automation', icon: MessageSquareMore },
-    { nameKey: 'telegram', fallback: 'Telegram суваг', href: '/dashboard/telegram', icon: Send },
     { nameKey: 'storyLinks', fallback: 'Story холбоос', href: '/dashboard/story-product-links', icon: Images },
     { nameKey: 'cart', fallback: 'Сагс', href: '/dashboard/cart', icon: ShoppingCart },
     { nameKey: 'paymentAudit', fallback: 'Audit', href: '/dashboard/payment-audit', icon: Shield },

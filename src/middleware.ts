@@ -26,8 +26,6 @@ const publicPaths = [
     '/api/webhook',
     '/api/subscription/webhook',
     '/api/payment/webhook',
-    // Telegram ботын мэдэгдэл — secret_token header-ээр баталгаажна.
-    '/api/telegram/webhook',
     '/api/pay',
     '/pay',
     '/api/checkout',
@@ -43,7 +41,7 @@ const publicPaths = [
 const aiPaths = ['/api/chat', '/api/ai', '/api/v1'];
 
 // Webhook routes (relaxed rate limit)
-const webhookPaths = ['/api/webhook', '/api/subscription/webhook', '/api/payment/webhook', '/api/telegram/webhook'];
+const webhookPaths = ['/api/webhook', '/api/subscription/webhook', '/api/payment/webhook'];
 
 // Debug / test-only routes — 404 in production
 const devOnlyPaths = ['/api/debug', '/api/debug-auth', '/test', '/test-ui'];
