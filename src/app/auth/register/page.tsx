@@ -23,6 +23,7 @@ export default function RegisterPage() {
     const [redirectUrl, setRedirectUrl] = useState<string | null>(null);
     useEffect(() => {
         const r = new URLSearchParams(window.location.search).get('redirect_url');
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- URL нь сервер дээр мэдэгдэхгүй; эхний state-д уншвал линкийн href hydration дээр зөрнө
         if (r && r.startsWith('/') && !r.startsWith('//')) setRedirectUrl(r);
     }, []);
 

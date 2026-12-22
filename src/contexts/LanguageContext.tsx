@@ -31,6 +31,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY) as Locale | null;
     if (saved && (saved === 'en' || saved === 'mn')) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the server always renders 'mn'; reading localStorage in initial state would break hydration for 'en'
       setLocaleState(saved);
     }
     setMounted(true);

@@ -228,7 +228,6 @@ describe('persistTokenUsage — non-blocking exception safety', () => {
 
     it('handles non-Error thrown values without crashing the message formatter', async () => {
         rpcMock.mockImplementation(() => {
-            // eslint-disable-next-line @typescript-eslint/no-throw-literal
             throw 'unexpected string error';
         });
 
