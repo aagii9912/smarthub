@@ -38,7 +38,20 @@ export async function GET(
         try {
             const paymentCheck = await checkPaymentStatus(payment.qpay_invoice_id);
 
-            if (isPaymentCompleted(paymentCheck)) {
+            if (isPaymentCompleted(paymentCheck) && payment.payment_type === 'telegram') {
+                // Telegram сарын эрх захиалгагүй тул нэгдсэн урсгалаар явна (эрх нээх, линк илгээх)
+                const { confirmOrderPayment } = await import('@/lib/services/PaymentConfirmationService');
+                await confirmOrderPayment({
+                    paymentId: payment.id,
+                    orderId: null,
+                    transactionId: getTransactionId(paymentCheck),
+                    amount: Number(payment.amount),
+                    paymentMethod: 'qpay',
+                    confirmedVia: 'pay_page_poll',
+                    paymentDetails: paymentCheck.rows?.[0] ?? null,
+                });
+                effectiveStatus = 'paid';
+            } else if (isPaymentCompleted(paymentCheck)) {
                 const transactionId = getTransactionId(paymentCheck);
 
                 // Update payment to paid

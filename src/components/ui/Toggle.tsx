@@ -9,9 +9,11 @@ interface ToggleProps {
     description?: string;
     disabled?: boolean;
     size?: 'sm' | 'md';
+    /** Гарчиг нь тусдаа байрласан үед screen reader-т зориулсан нэр. */
+    'aria-label'?: string;
 }
 
-export function Toggle({ enabled, onChange, label, description, disabled = false, size = 'md' }: ToggleProps) {
+export function Toggle({ enabled, onChange, label, description, disabled = false, size = 'md', 'aria-label': ariaLabel }: ToggleProps) {
     const trackCls = cn(
         'relative rounded-full transition-colors cursor-pointer',
         size === 'md' ? 'w-11 h-6' : 'w-9 h-5',
@@ -53,6 +55,7 @@ export function Toggle({ enabled, onChange, label, description, disabled = false
             disabled={disabled}
             role="switch"
             aria-checked={enabled}
+            aria-label={ariaLabel}
         >
             <div className={dotCls} />
         </button>

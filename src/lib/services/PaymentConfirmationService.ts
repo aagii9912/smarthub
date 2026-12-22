@@ -28,7 +28,7 @@ export interface ConfirmOrderPaymentParams {
     transactionId: string | null;
     amount: number;
     paymentMethod: string;
-    confirmedVia: 'webhook' | 'manual_check';
+    confirmedVia: 'webhook' | 'manual_check' | 'cron_check_payments' | 'pay_page_poll';
     paymentDetails?: unknown;
 }
 
@@ -47,7 +47,7 @@ export async function confirmOrderPayment(params: ConfirmOrderPaymentParams): Pr
     // ── 1. payments → paid ──
     const { data: existingPayment, error: paymentFetchError } = await supabase
         .from('payments')
-        .select('id, shop_id, status, metadata')
+        .select('id, shop_id, status, metadata, payment_type')
         .eq('id', paymentId)
         .single();
 
@@ -147,6 +147,21 @@ export async function confirmOrderPayment(params: ConfirmOrderPaymentParams): Pr
         });
     }
 
+    // ── 5b. Telegram сарын эрх: эрхийг DB trigger нээсэн, энд линкийг нь илгээнэ ──
+    const isTelegram = existingPayment.payment_type === 'telegram';
+    if (isTelegram) {
+        try {
+            const { deliverOrder } = await import('@/lib/telegram/payments');
+            await deliverOrder(paymentId);
+        } catch (deliverErr: unknown) {
+            // telegram-channels cron дахин оролдоно
+            logger.error('confirmOrderPayment: telegram delivery failed (will retry)', {
+                paymentId,
+                error: deliverErr instanceof Error ? deliverErr.message : String(deliverErr),
+            });
+        }
+    }
+
     // ── 6. Push notification to shop owner ──
     if (existingPayment.shop_id) {
         try {
@@ -157,8 +172,10 @@ export async function confirmOrderPayment(params: ConfirmOrderPaymentParams): Pr
             if (enabled) {
                 await sendPushNotification(existingPayment.shop_id, {
                     title: '💳 Төлбөр төлөгдлөө',
-                    body: `Захиалга #${(orderId ?? '').slice(0, 8)} — ${Number(amount).toLocaleString()}₮ амжилттай төлөгдлөө`,
-                    url: '/dashboard/orders',
+                    body: isTelegram
+                        ? `Telegram сарын эрх — ${Number(amount).toLocaleString()}₮ амжилттай төлөгдлөө`
+                        : `Захиалга #${(orderId ?? '').slice(0, 8)} — ${Number(amount).toLocaleString()}₮ амжилттай төлөгдлөө`,
+                    url: isTelegram ? '/dashboard/telegram' : '/dashboard/orders',
                     tag: `payment-paid-${paymentId}`,
                 });
             }
