@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   check:
-    name: Typecheck, test, build
+    name: Typecheck, lint, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -39,5 +39,6 @@ jobs:
 
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm run test # `vitest run`: a single run, not watch mode
       - run: npm run build

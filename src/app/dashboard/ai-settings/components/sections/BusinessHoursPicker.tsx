@@ -50,7 +50,7 @@ export function BusinessHoursPicker({ hours, onChange }: BusinessHoursPickerProp
         <div>
             <label className={labelCls}>Ажиллах цагийн хуваарь (бүх өдрөөр)</label>
             <p className="text-[11.5px] text-white/45 mb-3 leading-relaxed">
-                Долоо хоногийн өдөр бүрд тусдаа цаг оруулна. "Амралт" сонгосон өдөрт цаг харуулахгүй.
+                Долоо хоногийн өдөр бүрд тусдаа цаг оруулна. &quot;Амралт&quot; сонгосон өдөрт цаг харуулахгүй.
             </p>
 
             <div className="space-y-2">

@@ -22,7 +22,7 @@ export function FulfillmentSLAForm({ sla, onChange }: FulfillmentSLAFormProps) {
     return (
         <div className="space-y-4">
             <p className="text-[11.5px] text-white/45 leading-relaxed">
-                AI хэрэглэгчид хариулахдаа эдгээр тоог л ашиглана. Хоосон бол асуусан үед "тодорхой биш" гэж хариулна.
+                AI хэрэглэгчид хариулахдаа эдгээр тоог л ашиглана. Хоосон бол асуусан үед &quot;тодорхой биш&quot; гэж хариулна.
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

@@ -22,6 +22,7 @@ export function PWAInstallPrompt() {
         // Check if already installed (standalone mode)
         const isStandaloneMode = window.matchMedia('(display-mode: standalone)').matches
             || (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- matchMedia/navigator exist only in the browser, so this is read after hydration
         setIsStandalone(isStandaloneMode);
 
         if (isStandaloneMode) return;

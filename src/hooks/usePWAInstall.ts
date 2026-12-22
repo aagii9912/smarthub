@@ -17,6 +17,7 @@ export function usePWAInstall() {
     useEffect(() => {
         // Check if already installed
         if (window.matchMedia('(display-mode: standalone)').matches) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- matchMedia exists only in the browser, so this is read after hydration
             setIsInstalled(true);
             return;
         }
@@ -73,13 +74,6 @@ export function usePWAInstall() {
         setShowPrompt(false);
         // Don't show again for this session
         sessionStorage.setItem('pwa_prompt_dismissed', 'true');
-    }, []);
-
-    // Check if already dismissed this session
-    useEffect(() => {
-        if (sessionStorage.getItem('pwa_prompt_dismissed') === 'true') {
-            setShowPrompt(false);
-        }
     }, []);
 
     return {

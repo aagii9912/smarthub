@@ -32,7 +32,7 @@ export function ProhibitedTopicsInput({ topics, onChange }: ProhibitedTopicsInpu
         <div>
             <label className={labelCls}>Хориглосон сэдвүүд</label>
             <p className="text-[11.5px] text-white/45 mb-3 leading-relaxed">
-                Эдгээр сэдвээр асуугдсан тохиолдолд AI хариулахгүй, эелдгээр татгалзана. Жишээ нь: "улс төр", "өрсөлдөгчдийн үнэ".
+                Эдгээр сэдвээр асуугдсан тохиолдолд AI хариулахгүй, эелдгээр татгалзана. Жишээ нь: &quot;улс төр&quot;, &quot;өрсөлдөгчдийн үнэ&quot;.
             </p>
 
             <div className="flex gap-2 mb-3">

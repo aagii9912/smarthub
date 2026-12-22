@@ -66,8 +66,8 @@ export function OperationsPanel({ businessType, data, setField, onSave, saving }
                     Бизнесийн мэдээлэл
                 </h3>
                 <p className="text-[12.5px] text-white/45 leading-relaxed">
-                    "Бусад" төрлийн бизнест тусгайлсан мэдээлэл шаардлагагүй. Шаардлагатай мэдээллээ "Мэдлэг"
-                    tab дээрх "Тусгай мэдлэг" хэсэгт оруулна уу.
+                    &quot;Бусад&quot; төрлийн бизнест тусгайлсан мэдээлэл шаардлагагүй. Шаардлагатай мэдээллээ &quot;Мэдлэг&quot;
+                    tab дээрх &quot;Тусгай мэдлэг&quot; хэсэгт оруулна уу.
                 </p>
             </div>
         );

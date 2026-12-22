@@ -31,7 +31,7 @@ export default function PrivacyPolicyPage() {
                     <section className="mb-12">
                         <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-4">1. Танилцуулга</h2>
                         <p className="text-gray-700 dark:text-gray-300 mb-4">
-                            Syncly ("бид", "манай") нь MM LINE TRACKING LLC-ийн бүтээгдэхүүн бөгөөд таны хувийн мэдээллийн нууцлалыг хамгаалахыг эрхэмлэдэг.
+                            Syncly (&quot;бид&quot;, &quot;манай&quot;) нь MM LINE TRACKING LLC-ийн бүтээгдэхүүн бөгөөд таны хувийн мэдээллийн нууцлалыг хамгаалахыг эрхэмлэдэг.
                             Энэхүү Нууцлалын бодлого нь манай үйлчилгээг ашиглах явцад бидний цуглуулж, ашиглаж,
                             хадгалдаг мэдээллийн талаар тайлбарладаг.
                         </p>

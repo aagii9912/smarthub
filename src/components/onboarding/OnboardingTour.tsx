@@ -117,6 +117,7 @@ export function OnboardingTour() {
 
     useEffect(() => {
         if (isOpen) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- measures the target element, which needs the committed DOM
             updatePosition();
         }
     }, [currentStep, isOpen]);
