@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
 
         const { data: pendingPayments, error } = await supabase
             .from('payments')
-            .select('id, amount, order_id, shop_id, qpay_invoice_id, metadata, payment_method')
+            .select('id, amount, order_id, shop_id, qpay_invoice_id, metadata, payment_method, payment_type')
             .eq('status', 'pending')
             .eq('payment_method', 'qpay')
             .not('qpay_invoice_id', 'is', null)
@@ -71,6 +71,18 @@ export async function GET(request: NextRequest) {
 
                 if (!isPaymentCompleted(paymentCheck)) {
                     continue; // Still pending, skip
+                }
+
+                // Багцын төлбөр: `paid` болгох + багц идэвхжүүлэхийг нэгдсэн урсгал хариуцна
+                if (payment.payment_type === 'subscription') {
+                    const { confirmSubscriptionPayment } = await import('@/lib/billing/subscriptionActivation');
+                    const result = await confirmSubscriptionPayment({
+                        paymentId: payment.id,
+                        paymentCheck,
+                        confirmedVia: 'cron_check_payments',
+                    });
+                    if (result.status === 'activated') confirmed++;
+                    continue;
                 }
 
                 const transactionId = getTransactionId(paymentCheck);

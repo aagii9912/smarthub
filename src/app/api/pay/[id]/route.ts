@@ -34,7 +34,24 @@ export async function GET(
     // FIX: If pending QPay payment, check QPay API for missed webhooks
     let effectiveStatus = payment.status;
 
-    if (payment.status === 'pending' && payment.payment_method === 'qpay' && payment.qpay_invoice_id) {
+    if (payment.status === 'pending' && payment.payment_type === 'subscription' && payment.qpay_invoice_id) {
+        // Багцын төлбөр захиалгагүй — `paid` болгох + багц идэвхжүүлэхийг нэгдсэн урсгал хариуцна
+        try {
+            const subscriptionCheck = await checkPaymentStatus(payment.qpay_invoice_id);
+            if (isPaymentCompleted(subscriptionCheck)) {
+                const { confirmSubscriptionPayment } = await import('@/lib/billing/subscriptionActivation');
+                await confirmSubscriptionPayment({
+                    paymentId: payment.id,
+                    paymentCheck: subscriptionCheck,
+                    confirmedVia: 'pay_page_poll',
+                });
+                // Мөнгө орсон. Идэвхжүүлэлт унасан ч cron дахин оролдох тул дахин төлүүлэхгүй.
+                effectiveStatus = 'paid';
+            }
+        } catch (checkErr) {
+            logger.warn('QPay subscription check failed on pay page:', { error: String(checkErr) });
+        }
+    } else if (payment.status === 'pending' && payment.payment_method === 'qpay' && payment.qpay_invoice_id) {
         try {
             const paymentCheck = await checkPaymentStatus(payment.qpay_invoice_id);
 

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAuthUser } from '@/lib/auth/auth';
+import { requirePermission, ForbiddenError } from '@/lib/auth/membership';
 import { supabaseAdmin } from '@/lib/supabase';
 import { createSubscriptionInvoice } from '@/lib/payment/qpay';
 import { normalizePlanSlug } from '@/lib/ai/config/plans';
@@ -15,10 +15,9 @@ import { logger } from '@/lib/utils/logger';
  */
 export async function POST(request: NextRequest) {
     try {
-        const userId = await getAuthUser();
-        if (!userId) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-        }
+        // Дэлгүүр нь заавал мэдэгдэж байх ёстой: shop_id-гүй багцын төлбөрийг идэвхжүүлэх
+        // боломжгүй тул мөнгийг нь авах ёсгүй (/subscribe-тэй ижил эрхийн шалгалт).
+        const { shop, userId } = await requirePermission('billing:manage');
 
         const body = await request.json();
         // Canonicalize once so the plan lookup AND the persisted payment record
@@ -85,6 +84,7 @@ export async function POST(request: NextRequest) {
         const { data: payment, error: paymentError } = await supabase
             .from('payments')
             .insert({
+                shop_id: shop.id,
                 payment_type: 'subscription',
                 payment_method: 'qpay',
                 amount: planData.price_monthly,
@@ -98,6 +98,7 @@ export async function POST(request: NextRequest) {
                     urls: invoice.urls,
                     plan_name: planData.name,
                     plan_price: planData.price_monthly,
+                    billing_cycle: 'monthly',
                 },
                 expires_at: invoice.expiry_date || new Date(Date.now() + 15 * 60 * 1000).toISOString(),
             })
@@ -131,6 +132,9 @@ export async function POST(request: NextRequest) {
         });
 
     } catch (error: unknown) {
+        if (error instanceof ForbiddenError) {
+            return NextResponse.json({ error: error.message }, { status: error.status });
+        }
         logger.error('Subscription payment error:', { error: error instanceof Error ? error.message : String(error) });
         return NextResponse.json({
             error: error instanceof Error ? error.message : 'Subscription payment failed',
